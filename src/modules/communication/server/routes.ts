@@ -5,6 +5,7 @@ import type { ConversationContext, IntentOption, SpeakRequest, SuggestResponse }
 import { HttpError, readJson, sendJson, type Route } from "../../../../server/http.ts";
 import type { ServerEnv } from "../../../../server/env.ts";
 import { suggestTexts } from "./llm.ts";
+import { geminiSpeak, geminiTtsConfig } from "./gemini-tts.ts";
 
 const FALLBACK = ["Sí", "No", "Repetí la pregunta", "Dame un momento"];
 const SPEAK_TIMEOUT_MS = 6000;
@@ -25,7 +26,20 @@ export function validateContext(body: unknown): ConversationContext {
   } as ConversationContext;
 }
 
+/**
+ * Qué voz informar en /api/health. El contrato solo conoce "browser" | "elevenlabs":
+ * "elevenlabs" significa "hay voz en el servidor" (ElevenLabs o Gemini), así el navegador
+ * usa ClonedVoiceSynthesizer, que pide el audio a /api/speak y cae a la voz local si falla.
+ * Para usarlo, server/index.ts (Integrante 4) cambia una línea:
+ *   tts: serverVoiceHealth(env),
+ */
+export function serverVoiceHealth(env: ServerEnv): "browser" | "elevenlabs" {
+  if (geminiTtsConfig()) return "elevenlabs";
+  return env.tts.provider === "elevenlabs" && env.tts.apiKey ? "elevenlabs" : "browser";
+}
+
 export function communicationRoutes(env: ServerEnv): Route[] {
+  const gemini = geminiTtsConfig();
   return [
     {
       method: "POST",
@@ -66,11 +80,23 @@ export function communicationRoutes(env: ServerEnv): Route[] {
       handler: async (req, res) => {
         const { text } = await readJson<SpeakRequest>(req);
         if (typeof text !== "string" || !text.trim()) throw new HttpError(400, "Falta text");
+        const started = Date.now();
+        if (gemini) {
+          try {
+            const { audio, contentType } = await geminiSpeak(text.slice(0, MAX_SPEAK_CHARS), gemini);
+            console.info(`[speak] gemini ${gemini.voice} ${Date.now() - started} ms · ${audio.length} bytes`);
+            res.writeHead(200, { "Content-Type": contentType });
+            res.end(audio);
+            return;
+          } catch (err) {
+            console.warn(`[speak] gemini falló en ${Date.now() - started} ms: ${(err as Error).message}`);
+            return sendJson(res, 502, { error: "Gemini TTS no respondió" });
+          }
+        }
         const t = env.tts;
         if (t.provider !== "elevenlabs" || !t.apiKey || !t.voiceId) {
-          return sendJson(res, 501, { error: "TTS_PROVIDER no es elevenlabs: usar la voz del navegador" });
+          return sendJson(res, 501, { error: "Sin voz en el servidor: usar la voz del navegador" });
         }
-        const started = Date.now();
         try {
           // /stream empieza a mandar audio antes de terminar de generarlo.
           const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${t.voiceId}/stream`, {

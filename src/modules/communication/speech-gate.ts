@@ -27,13 +27,15 @@ export function isFillerOnly(key: string): boolean {
   return words.length === 0 || words.every((w) => FILLERS.has(w));
 }
 
-export type DropReason = "speaking" | "tail" | "short" | "filler" | "echo" | "duplicate";
+export type DropReason = "muted" | "speaking" | "tail" | "short" | "filler" | "echo" | "duplicate";
 
 export class SpeechGate {
   private speaking = 0;
   private endedAt = -Infinity;
   private lastSpoken = "";
   private lastAccepted = { key: "", at: -Infinity };
+  private muted = false;
+  private muteListeners = new Set<(muted: boolean) => void>();
 
   constructor(
     private opts: GateOptions = DEFAULT_GATE,
@@ -53,17 +55,42 @@ export class SpeechGate {
     if (this.speaking === 0) this.endedAt = this.now();
   }
 
+  /**
+   * Micrófono en pausa: lo que se oye no cuenta como pregunta.
+   * Lo prende/apaga una tecla (M) o el core (por ejemplo, con un gesto de Juan).
+   */
+  setMuted(muted: boolean): void {
+    if (muted === this.muted) return;
+    this.muted = muted;
+    for (const l of this.muteListeners) l(muted);
+  }
+
+  toggleMuted(): boolean {
+    this.setMuted(!this.muted);
+    return this.muted;
+  }
+
+  isMuted(): boolean {
+    return this.muted;
+  }
+
+  onMuteChange(l: (muted: boolean) => void): () => void {
+    this.muteListeners.add(l);
+    return () => this.muteListeners.delete(l);
+  }
+
   isSpeaking(): boolean {
     return this.speaking > 0;
   }
 
   /** Mientras la app habla o está en la cola del eco, ni el texto parcial se muestra. */
   isClosed(): boolean {
-    return this.speaking > 0 || this.now() - this.endedAt < this.opts.tailMs;
+    return this.muted || this.speaking > 0 || this.now() - this.endedAt < this.opts.tailMs;
   }
 
   /** Decide si una frase final se acepta como pregunta. null = se acepta. */
   check(text: string): DropReason | null {
+    if (this.muted) return "muted";
     if (this.speaking > 0) return "speaking";
     const t = this.now();
     if (t - this.endedAt < this.opts.tailMs) return "tail";

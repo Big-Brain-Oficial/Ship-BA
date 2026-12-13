@@ -82,7 +82,7 @@ class FakeRecognition implements RecognitionLike {
 function setup(silenceMs = 1000) {
   const rec = new FakeRecognition();
   const gate = new SpeechGate({ tailMs: 600, minWords: 1 });
-  const t = new WebSpeechTranscriber({ silenceMs, gate, createRecognition: () => rec });
+  const t = new WebSpeechTranscriber({ silenceMs, gate, muteKey: false, createRecognition: () => rec });
   const heard: [string, boolean][] = [];
   t.subscribe((text, final) => heard.push([text, final]));
   return { rec, gate, t, heard };
@@ -207,4 +207,16 @@ test("pickVoice respeta la voz elegida a mano", () => {
   const voices = [v("Diego", "es-AR"), v("Paulina", "es-MX")];
   assert.equal(pickVoice(voices, "Paulina")?.name, "Paulina");
   assert.equal(pickVoice(voices, "No existe")?.name, "Diego");
+});
+
+test("con el micrófono en pausa no entra ninguna pregunta", () => {
+  const g = new SpeechGate(undefined, clock().now);
+  let last: boolean | null = null;
+  g.onMuteChange((m) => (last = m));
+  g.setMuted(true);
+  assert.equal(last, true);
+  assert.equal(g.check("¿Qué querés comer?"), "muted");
+  assert.equal(g.isClosed(), true);
+  assert.equal(g.toggleMuted(), false);
+  assert.equal(g.check("¿Qué querés comer?"), null);
 });

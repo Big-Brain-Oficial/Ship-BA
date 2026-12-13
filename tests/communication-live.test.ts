@@ -1,6 +1,7 @@
 // Módulo B · Prueba del prompt contra el LLM REAL. No corre en `npm run check`: se salta sin LLM_LIVE=1.
 // Uso (con LLM_PROVIDER, LLM_BASE_URL, LLM_API_KEY y LLM_MODEL en .env):
 //   LLM_LIVE=1 npx tsx --test tests/communication-live.test.ts
+// Con el plan gratis de Gemini hay límite de pedidos por minuto (HTTP 429): LLM_LIVE_DELAY_MS=4000 los espacia.
 // Imprime las opciones y la latencia de cada pregunta para revisarlas a mano.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -46,12 +47,14 @@ const live = process.env.LLM_LIVE === "1";
 test("prompt contra el LLM real", { skip: !live && "LLM_LIVE no es 1" }, async () => {
   assert.equal(env.llm.provider, "openai", "configurá LLM_PROVIDER=openai en .env");
   const latencies: number[] = [];
+  const delay = Number(process.env.LLM_LIVE_DELAY_MS ?? 0);
   for (const transcript of QUESTIONS) {
+    if (delay && transcript !== QUESTIONS[0]) await new Promise((r) => setTimeout(r, delay));
     const started = Date.now();
     let line: string;
     try {
       const r = await suggestTexts(
-        { transcript, turns: [], profile: DEMO_PROFILE, locale: "es-AR", localTime: new Date().toLocaleString("es-AR") },
+        { transcript, turns: [], profile: DEMO_PROFILE, locale: "es-AR", localTime: new Date().toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", hour: "2-digit", minute: "2-digit" }) },
         env.llm,
       );
       const ms = Date.now() - started;

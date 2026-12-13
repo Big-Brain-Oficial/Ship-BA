@@ -42,12 +42,17 @@ export interface RecognitionResultEvent {
   results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
 }
 
+/** Tecla de respaldo para pausar o reanudar la escucha (no la usa nadie más: F y H son del core). */
+export const MUTE_KEY = "m";
+
 export interface WebSpeechOptions {
   /** Sin texto parcial nuevo durante este tiempo, la frase se da por terminada (Chrome a veces tarda 2 s). */
   silenceMs: number;
   gate: SpeechGate;
   /** Constructor de SpeechRecognition; por defecto, el del navegador. */
   createRecognition?: () => RecognitionLike | null;
+  /** Escuchar la tecla M para pausar la escucha. */
+  muteKey: boolean;
 }
 
 /** Errores que no se arreglan reintentando: falta permiso o no hay micrófono. */
@@ -87,8 +92,17 @@ export class WebSpeechTranscriber implements Transcriber {
   private opts: WebSpeechOptions;
 
   constructor(opts: Partial<WebSpeechOptions> = {}) {
-    this.opts = { silenceMs: 1000, gate: speechGate, ...opts };
+    this.opts = { silenceMs: 1000, gate: speechGate, muteKey: true, ...opts };
   }
+
+  private onKey = (ev: KeyboardEvent): void => {
+    if (ev.key.toLowerCase() !== MUTE_KEY || ev.repeat) return;
+    const target = ev.target as HTMLElement | null;
+    // No interferir con quien tipea la pregunta en el panel de pruebas.
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+    const muted = this.opts.gate.toggleMuted();
+    console.info(`[communication] escucha ${muted ? "en pausa" : "activa"} (tecla M)`);
+  };
 
   start(): void {
     if (this.active) return;
@@ -108,12 +122,14 @@ export class WebSpeechTranscriber implements Transcriber {
     rec.onend = () => this.handleEnd();
     this.active = true;
     this.failures = 0;
+    if (this.opts.muteKey && typeof window !== "undefined") window.addEventListener("keydown", this.onKey);
     this.launch();
   }
 
   stop(): void {
     this.active = false;
     this.clearTimers();
+    if (typeof window !== "undefined") window.removeEventListener("keydown", this.onKey);
     try {
       this.rec?.stop();
     } catch {
