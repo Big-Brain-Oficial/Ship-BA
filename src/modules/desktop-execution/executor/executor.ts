@@ -66,6 +66,10 @@ interface OpenPlan {
   acceptExisting?: boolean;
   /** true si Jev decidió el destino: entonces sin Jev no se sigue. */
   decidedByProvider: boolean;
+  /** Acciones triviales y reversibles: el filtro de Jev no aporta. */
+  skipProvider?: boolean;
+  /** Resultado fijo cuando no hay nada observable que verificar. */
+  fixedResult?: StepResult;
 }
 
 export class TaskExecutor {
@@ -160,7 +164,8 @@ export class TaskExecutor {
       const act = action;
 
       // 2. Planear qué se abre. En "pick_folder": observar → Jev elige → validar contra lo observado.
-      const plan = act.op.kind === "pick_folder" ? await this.planFolder(rec, act.op) : this.planDirect(act);
+      const plan =
+        act.op.kind === "pick_folder" ? await this.planFolder(rec, act.op) : act.op.kind === "media_key" ? this.planMedia(act.op) : this.planDirect(act);
       const operation = plan.operation;
 
       // Foto de las ventanas antes de abrir: arranca en paralelo con Jev y se espera antes de abrir
@@ -170,7 +175,10 @@ export class TaskExecutor {
       // 3. Filtro de seguridad: el catálogo es la regla; Jev es una segunda opinión.
       const safetyQ = "La operación es local, acotada, reversible y coincide con el objetivo que la persona confirmó.";
       let pSafe: number | null = null;
-      try {
+      if (plan.skipProvider) {
+        // Regla determinista: una tecla multimedia es local y se deshace con la misma tecla. No hace falta Jev.
+        this.emit(rec, { status: "PLANNING", message: "Acción reversible del catálogo: no necesita a Jev", progress: 0.3 });
+      } else try {
         pSafe = await this.ask(rec, () =>
           d.provider.yesNo({ goal: task.goal, operation, allowlisted: true, platform: d.adapter.platform }, safetyQ),
         );
@@ -180,7 +188,9 @@ export class TaskExecutor {
         if (chosenByProvider || plan.decidedByProvider || !(err instanceof TaskFailure) || err.code !== "PROVIDER_ERROR") throw err;
       }
       await this.checkpoint(rec);
-      if (pSafe === null) {
+      if (plan.skipProvider) {
+        // nada: ya se avisó arriba
+      } else if (pSafe === null) {
         this.emit(rec, { status: "PLANNING", message: "Jev no respondió: sigo porque la acción está en el catálogo permitido", progress: 0.3 });
       } else {
         this.emit(rec, {
@@ -232,6 +242,16 @@ export class TaskExecutor {
         d.history.append({ actionId: task.actionId, at: Date.now(), outcome: "FAILED" });
       }
     }
+  }
+
+  private planMedia(op: Extract<DesktopOperation, { kind: "media_key" }>): OpenPlan {
+    return {
+      operation: `Tecla multimedia: ${op.key}`,
+      open: () => this.deps.adapter.pressMediaKey(op.key),
+      decidedByProvider: false,
+      skipProvider: true,
+      fixedResult: { verified: false, detail: "Tecla enviada; el sistema no informa el efecto" },
+    };
   }
 
   private planDirect(act: DesktopAction): OpenPlan {
@@ -286,6 +306,7 @@ export class TaskExecutor {
   /** Verifica el resultado observable: ventana nueva (URLs, carpetas) o proceso abierto (apps). */
   private async verify(rec: TaskRecord, action: DesktopAction, plan: OpenPlan, before: string[]): Promise<StepResult> {
     const d = this.deps;
+    if (plan.fixedResult) return plan.fixedResult;
     if (plan.verifyWord && !d.adapter.canReadWindows) {
       // Sin títulos de ventanas en este sistema: se mantiene el comportamiento previo, sin esperar.
       return { verified: true, detail: "Sin verificación de ventana en este sistema" };

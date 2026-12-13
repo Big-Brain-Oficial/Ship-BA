@@ -9,7 +9,7 @@ import { InMemoryHistoryStore } from "../src/modules/desktop-execution/executor/
 import { waitFor } from "./helpers.ts";
 import type { ExecutorDeps } from "../src/modules/desktop-execution/executor/executor.ts";
 import type { ChoiceDecision, DecisionProvider } from "../src/modules/desktop-execution/providers/decision-provider.ts";
-import { buildOpenCommand, buildOpenFolderCommand, parseWindowTitles, resolveInside } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
+import { buildMediaKeyCommand, buildOpenCommand, buildOpenFolderCommand, parseWindowTitles, resolveInside } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -409,4 +409,30 @@ test("sin lectura de ventanas (macOS/Linux) la URL no espera: termina como antes
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.ok(Date.now() - t0 < 1_000, "no espera el timeout de verificación");
   assert.equal(events.at(-1)?.result?.verified, true);
+});
+
+// ---------- Control multimedia (se completa con la mirada, sin mouse) ----------
+
+test("multimedia: manda la tecla sin consultar a Jev (regla: es reversible)", async () => {
+  const provider = new ScriptedProvider({
+    choose: () => Promise.reject(new Error("no debería llamarse")),
+    yesNo: () => Promise.reject(new Error("no debería llamarse")),
+  });
+  const { executor, adapter, history } = setupWith(provider);
+  executor.start(task("media-pause"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.pressedKeys, ["play_pause"]);
+  assert.ok(!events.some((e) => e.decision));
+  assert.ok(events.some((e) => e.message.includes("no necesita a Jev")));
+  assert.equal(events.at(-1)?.result?.verified, false);
+  assert.equal(history.entries[0]?.actionId, "media-pause");
+});
+
+test("multimedia: el código de tecla viaja por variable de entorno; fuera de Windows no se ofrece", () => {
+  const cmd = buildMediaKeyCommand("volume_down", "win32");
+  assert.equal(cmd.file, "powershell.exe");
+  assert.equal(cmd.env?.SHIPBA_VK, String(0xae));
+  assert.throws(() => buildMediaKeyCommand("next", "darwin"), /solo en Windows/);
+  assert.throws(() => buildMediaKeyCommand("format_c" as never, "win32"), /no permitida/);
 });

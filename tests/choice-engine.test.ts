@@ -40,3 +40,23 @@ test("Jev puede reordenar con su probabilidad", () => {
   const r = rankActions(DESKTOP_CATALOG, [], NOW, { jevProbabilities: { calculator: 0.95 } });
   assert.equal(r[0]?.action.id, "calculator");
 });
+
+// ---------- Acciones según el contexto (regla determinista, sin Jev) ----------
+
+test("contexto: sin nada sonando, no se ofrecen los controles de música", () => {
+  const ids = rankActions(DESKTOP_CATALOG, [], NOW).map((r) => r.action.id);
+  assert.ok(!ids.some((id) => id.startsWith("media-")));
+});
+
+test("contexto: después de poner música, los controles aparecen primeros", () => {
+  const ranked = rankActions(DESKTOP_CATALOG, [used("music", 0.2)], NOW);
+  assert.ok(ranked[0]?.action.id.startsWith("media-"));
+  assert.ok(ranked[0]?.reasons.includes("hay algo sonando"));
+});
+
+test("contexto: la música de hace más de 2 h ya no cuenta; una falla tampoco", () => {
+  for (const h of [[used("music", 3)], [used("music", 0.1, "FAILED")]]) {
+    const ids = rankActions(DESKTOP_CATALOG, h, NOW).map((r) => r.action.id);
+    assert.ok(!ids.some((id) => id.startsWith("media-")));
+  }
+});

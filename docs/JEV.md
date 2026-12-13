@@ -58,6 +58,23 @@ Probado en Windows 11 (proveedor mock): "Ver las fotos del viaje a Mar del Plata
 
 **El `goal` es la clave de la integración:** desde el menú "← acciones" llega el genérico ("Ver las fotos de un viaje o de la familia") y Jev, sin pistas, abre todos los álbumes. Si el LLM (Integrante 2) propone una opción `DESKTOP_ACTION` con `actionId: "photos"` y `goal: "Ver las fotos del viaje a Mar del Plata"`, Jev abre ese álbum. No hace falta cambiar contratos.
 
+## Control multimedia: se completa entero con la mirada
+
+Criterio: al terminar, ¿la persona consiguió algo que antes tenía que pedirle a otra persona? "Pausá", "pasá el tema" y "bajá el volumen" lo cumplen.
+
+- Teclas multimedia de Windows (reproducir/pausar, siguiente, volumen). Actúan sobre lo que esté sonando (Spotify, YouTube, reproductor) **sin sacarle el foco a la app de mirada** ni pedir mouse. Probado en Windows 11: ~1,1–1,3 s.
+- **Disponibles según el contexto, por regla y no por Jev:** solo aparecen si en las últimas 2 h se abrió música o videos con éxito; en ese caso van primeras y "Poner música" baja de prioridad.
+- No consultan a Jev: son locales y se deshacen con la misma tecla. Jev se reserva para lo que una regla no resuelve, como elegir un álbum a partir de lo que pidió la persona.
+- `verified: false`: Windows no informa el efecto de la tecla, y no se inventa.
+
+## Qué decide Jev y qué decide una regla
+
+| Regla determinista | Jev |
+| --- | --- |
+| Qué está permitido (catálogo) | Pasar una intención en lenguaje natural a un parámetro entre opciones observadas (álbum) |
+| Qué está disponible según el estado (controles de música solo si suena algo) | Ordenar acciones cuando el contexto es difuso (hora + últimas acciones) |
+| Acciones triviales y reversibles (teclas multimedia) | Segunda opinión de seguridad cuando se abre algo |
+
 ## Ejecutor (C3)
 
 - Checkpoint de pausa y cancelación **después de cada consulta a Jev**: ↑ mientras Jev piensa no abre nada.

@@ -9,7 +9,7 @@ import { readdir } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { DesktopOperation, OsMap } from "../catalog.ts";
+import type { DesktopOperation, MediaKey, OsMap } from "../catalog.ts";
 
 const run = promisify(execFile);
 
@@ -30,7 +30,19 @@ export interface DesktopAdapter {
   listFolders(root: string): Promise<string[]>;
   /** Abre la subcarpeta `name` de `root` en el explorador del sistema. */
   openFolder(root: string, name?: string): Promise<void>;
+  /** Tecla multimedia global (no cambia el foco). */
+  pressMediaKey(key: MediaKey): Promise<void>;
 }
+
+/** Códigos de tecla virtual de Windows. */
+export const MEDIA_VK: Record<MediaKey, number> = {
+  play_pause: 0xb3,
+  next: 0xb0,
+  previous: 0xb1,
+  volume_up: 0xaf,
+  volume_down: 0xae,
+  mute: 0xad,
+};
 
 export interface CommandSpec {
   file: string;
@@ -98,6 +110,24 @@ const PS_OPEN = [
   "} else { Start-Process -FilePath $env:SHIPBA_TARGET }",
 ].join("\n");
 
+// Tecla multimedia: el código llega por variable de entorno y se valida como número.
+const PS_MEDIA = [
+  '$ErrorActionPreference = "Stop"',
+  "$vk = [byte]([int]$env:SHIPBA_VK)",
+  "$sig = '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, System.UIntPtr dwExtraInfo);'",
+  "$k = Add-Type -MemberDefinition $sig -Name ShipKey -Namespace ShipBA -PassThru",
+  "$k::keybd_event($vk, 0, 0, [UIntPtr]::Zero)",
+  "$k::keybd_event($vk, 0, 2, [UIntPtr]::Zero)",
+].join("\n");
+
+/** Comando para una tecla multimedia. Pura. Solo Windows por ahora. */
+export function buildMediaKeyCommand(key: MediaKey, platform: NodeJS.Platform): CommandSpec {
+  const vk = MEDIA_VK[key];
+  if (vk === undefined) throw new Error("Tecla multimedia no permitida");
+  if (platform !== "win32") throw new Error("Control multimedia disponible solo en Windows");
+  return { file: POWERSHELL, args: [...PS_FLAGS, PS_MEDIA], env: { SHIPBA_VK: String(vk) } };
+}
+
 const PS_WINDOWS = [
   "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
   "Add-Type -AssemblyName UIAutomationClient",
@@ -110,6 +140,7 @@ const PS_WINDOWS = [
 /** Valida la operación y arma el comando. Pura: se testea sin abrir nada. */
 export function buildOpenCommand(op: DesktopOperation, platform: NodeJS.Platform, opts: OpenOptions = {}): CommandSpec {
   if (op.kind === "pick_folder") throw new Error("pick_folder se abre con openFolder, después de que Jev elige");
+  if (op.kind === "media_key") throw new Error("media_key se ejecuta con pressMediaKey");
   const target = op.kind === "open_url" ? op.url : pick(op.app, platform);
   if (!target) throw new Error(`Sin aplicación definida para ${platform}`);
   if (op.kind === "open_url") {
@@ -231,6 +262,10 @@ export class NodeDesktopAdapter implements DesktopAdapter {
     const path = resolveInside(this.opts.filesRoot ?? REPO_ROOT, root, name);
     await spawnUntilExit(buildOpenFolderCommand(path, this.platform), 8000);
   }
+
+  async pressMediaKey(key: MediaKey): Promise<void> {
+    await spawnUntilExit(buildMediaKeyCommand(key, this.platform), 8000);
+  }
 }
 
 /** DESKTOP_DRY_RUN=true: registra lo que haría. Para tests y para probar sin abrir nada. */
@@ -239,6 +274,7 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   readonly canReadWindows: boolean = true;
   readonly opened: DesktopOperation[] = [];
   readonly openedFolders: string[] = [];
+  readonly pressedKeys: MediaKey[] = [];
   constructor(
     readonly platform: NodeJS.Platform = process.platform,
     private opts: OpenOptions = {},
@@ -247,7 +283,7 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   async open(op: DesktopOperation): Promise<void> {
     buildOpenCommand(op, this.platform); // mismas validaciones que el real
     this.opened.push(op);
-    console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : op.kind === "open_app" ? pick(op.app, this.platform) : op.root);
+    console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : op.kind === "open_app" ? pick(op.app, this.platform) : op.kind === "pick_folder" ? op.root : op.key);
   }
 
   async runningApps(): Promise<string[]> {
@@ -265,6 +301,12 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   /** Listar es solo lectura: también en dry-run se mira la carpeta real. */
   listFolders(root: string): Promise<string[]> {
     return listSubfolders(this.opts.filesRoot ?? REPO_ROOT, root);
+  }
+
+  async pressMediaKey(key: MediaKey): Promise<void> {
+    buildMediaKeyCommand(key, "win32"); // mismas validaciones
+    this.pressedKeys.push(key);
+    console.log("[desktop:dry-run] tecla multimedia", key);
   }
 
   async openFolder(root: string, name?: string): Promise<void> {
