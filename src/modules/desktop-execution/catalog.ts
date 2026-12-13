@@ -8,7 +8,7 @@ export type DesktopOperation =
   | { kind: "open_url"; url: string }
   | { kind: "open_app"; app: OsMap }
   /** Observar las subcarpetas de `root` (relativa al repo), que Jev elija una según el objetivo y abrirla. */
-  | { kind: "pick_folder"; root: string; question: string }
+  | { kind: "pick_folder"; root: string; question: string; /** "viewer": lo muestra el comunicador (default "explorer"). */ mode?: "explorer" | "viewer" }
   /** Tecla multimedia del sistema: actúa sobre lo que esté sonando sin sacarle el foco a la app de mirada. */
   | { kind: "media_key"; key: MediaKey }
   /** Reproducir un archivo o playlist local de una carpeta del perfil con el reproductor del sistema. */
@@ -45,7 +45,8 @@ export const PHOTOS_ENABLED: boolean = false;
  * Sin datos personales en el repo: los valores de acá son de demostración.
  */
 export interface DesktopProfile {
-  photos: { enabled: boolean; root: string };
+  /** mode "viewer": el álbum se muestra en el comunicador y se recorre con la mirada; "explorer": se abre en Windows. */
+  photos: { enabled: boolean; root: string; mode: "viewer" | "explorer" };
   music: { root: string; playlist: string };
   news: { topic: string };
   /** Lanzadores: abren una app y nada más. Se conservan por compatibilidad, no son protagonistas. */
@@ -53,7 +54,7 @@ export interface DesktopProfile {
 }
 
 export const DEFAULT_PROFILE: DesktopProfile = {
-  photos: { enabled: PHOTOS_ENABLED, root: "data/demo-fotos" },
+  photos: { enabled: PHOTOS_ENABLED, root: "data/demo-fotos", mode: "viewer" },
   music: { root: "data/demo-musica", playlist: "lista.m3u" },
   news: { topic: "noticias de hoy" },
   launchers: { whatsapp: true, youtube: true, notes: true, calculator: true },
@@ -89,7 +90,7 @@ export function buildCatalog(profile: DesktopProfile): DesktopAction[] {
     { id: "media-next", label: "Siguiente tema", goal: "Pasar al siguiente tema o video", op: { kind: "media_key", key: "next" }, priority: 0.45, requires: "media", completes: true },
     { id: "media-volume-down", label: "Bajar el volumen", goal: "Bajar el volumen de la compu", op: { kind: "media_key", key: "volume_down" }, priority: 0.4, requires: "media", completes: true },
     { id: "media-volume-up", label: "Subir el volumen", goal: "Subir el volumen de la compu", op: { kind: "media_key", key: "volume_up" }, priority: 0.35, requires: "media", completes: true },
-    profile.photos.enabled && { ...PHOTOS_ACTION, op: { kind: "pick_folder", root: profile.photos.root, question: PHOTOS_QUESTION } },
+    profile.photos.enabled && { ...PHOTOS_ACTION, op: { kind: "pick_folder", root: profile.photos.root, question: PHOTOS_QUESTION, mode: profile.photos.mode }, completes: profile.photos.mode === "viewer" },
     {
       id: "news",
       label: `Noticias: ${topic}`,

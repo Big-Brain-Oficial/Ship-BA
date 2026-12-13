@@ -9,7 +9,7 @@ import { InMemoryHistoryStore } from "../src/modules/desktop-execution/executor/
 import { waitFor } from "./helpers.ts";
 import type { ExecutorDeps } from "../src/modules/desktop-execution/executor/executor.ts";
 import type { ChoiceDecision, DecisionProvider } from "../src/modules/desktop-execution/providers/decision-provider.ts";
-import { buildMediaKeyCommand, buildOpenCommand, buildOpenFolderCommand, parseWindowTitles, resolveInside } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
+import { buildMediaKeyCommand, buildOpenCommand, buildOpenFolderCommand, parseWindowTitles, REPO_ROOT as REPO_ROOT_FOR_TEST, resolveInside } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -573,4 +573,72 @@ test("música: pausar y reanudar se verifican por el cambio de estado, sin Jev",
 test("música: el archivo del perfil no puede salir de su carpeta", async () => {
   const adapter = new DryRunDesktopAdapter("win32");
   await assert.rejects(() => adapter.playMedia("data/demo-musica", "../../.env"), /no permitido/);
+});
+
+// ---------- Visor de fotos: biblioteca por id + selección de Jev ----------
+
+import { writeFileSync } from "node:fs";
+import { listAlbums, listPhotos, NotFound, photoFile } from "../src/modules/desktop-execution/photo-library.ts";
+
+function libraryRoot(): string {
+  const base = mkdtempSync(join(tmpdir(), "lib-"));
+  const a = join(base, "data", "fotos", "mar-del-plata-2024");
+  mkdirSync(a, { recursive: true });
+  mkdirSync(join(base, "data", "fotos", "vacio"), { recursive: true });
+  writeFileSync(join(a, "b.jpg"), "x");
+  writeFileSync(join(a, "a.png"), "x");
+  writeFileSync(join(a, "notas.txt"), "no es foto");
+  writeFileSync(join(base, "data", "secreto.jpg"), "fuera del álbum");
+  return base;
+}
+
+test("fotos: lista álbumes con portada y cantidad; solo imágenes", async () => {
+  const albums = await listAlbums(libraryRoot(), "data/fotos");
+  assert.deepEqual(albums, [
+    { id: "mar-del-plata-2024", label: "mar del plata 2024", photoCount: 2, coverId: "a.png" },
+    { id: "vacio", label: "vacio", photoCount: 0, coverId: null },
+  ]);
+});
+
+test("fotos: las fotos se piden por id y traen su URL y posición", async () => {
+  const photos = await listPhotos(libraryRoot(), "data/fotos", "mar-del-plata-2024");
+  assert.deepEqual(photos.map((p) => [p.id, p.index]), [["a.png", 1], ["b.jpg", 2]]);
+  assert.equal(photos[0]?.url, "/api/desktop/albums/mar-del-plata-2024/photos/a.png");
+  const f = await photoFile(libraryRoot(), "data/fotos", "mar-del-plata-2024", "b.jpg");
+  assert.equal(f.contentType, "image/jpeg");
+});
+
+test("fotos: ids que no están en el listado no existen (sin rutas arbitrarias)", async () => {
+  const base = libraryRoot();
+  await assert.rejects(() => listPhotos(base, "data/fotos", ".."), NotFound);
+  await assert.rejects(() => photoFile(base, "data/fotos", "mar-del-plata-2024", "../../secreto.jpg"), NotFound);
+  await assert.rejects(() => photoFile(base, "data/fotos", "mar-del-plata-2024", "notas.txt"), NotFound);
+  await assert.rejects(() => photoFile(base, "data/fotos", "no-existe", "a.png"), NotFound);
+});
+
+test("fotos (visor): Jev elige el álbum, no se abre nada encima y la selección queda disponible", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const viewer: typeof PHOTOS_ACTION = { ...PHOTOS_ACTION, op: { ...(PHOTOS_ACTION.op as { kind: "pick_folder"; root: string; question: string }), mode: "viewer" } };
+  const { executor } = setupWith(new ScriptedProvider({ choose: pickAlbum("mar-del-plata-2024") }), { catalog: [viewer], countdownStepMs: 0 }, adapter);
+  executor.start(photosTask("Ver las fotos del viaje a Mar del Plata"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(adapter.openedFolders.length, 0);
+  assert.deepEqual(executor.selection("p1"), { kind: "album", albumId: "mar-del-plata-2024", label: "mar del plata 2024", provider: "jev", confidence: 0.92 });
+  assert.match(events.at(-1)?.result?.detail ?? "", /listo para ver/);
+});
+
+test("fotos (visor): con poca confianza no elige uno: la selección dice todos", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const viewer: typeof PHOTOS_ACTION = { ...PHOTOS_ACTION, op: { ...(PHOTOS_ACTION.op as { kind: "pick_folder"; root: string; question: string }), mode: "viewer" } };
+  const { executor } = setupWith(new ScriptedProvider({ choose: pickAlbum("bariloche-2023", 0.4) }), { catalog: [viewer], countdownStepMs: 0 }, adapter);
+  executor.start(photosTask("fotos"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(executor.selection("p1")?.albumId, null);
+});
+
+test("fotos: los álbumes de demo del repo tienen fotos", async () => {
+  const albums = await listAlbums(REPO_ROOT_FOR_TEST, "data/demo-fotos");
+  assert.ok(albums.length >= 3 && albums.every((a) => a.photoCount > 0));
 });

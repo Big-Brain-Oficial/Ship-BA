@@ -54,6 +54,7 @@ export function parseDesktopProfile(raw: unknown): { profile: DesktopProfile; wa
       photos: {
         enabled: bool(photos.enabled, d.photos.enabled, "photos.enabled", warn),
         root: dataDir(photos.root, d.photos.root, "photos.root", warn),
+        mode: photos.mode === "viewer" || photos.mode === "explorer" ? photos.mode : (photos.mode !== undefined && warn(`photos.mode: "viewer" o "explorer" (se usa ${d.photos.mode})`), d.photos.mode),
       },
       music: { root: dataDir(music.root, d.music.root, "music.root", warn), playlist },
       news: { topic },

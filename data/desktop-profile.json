@@ -1,5 +1,5 @@
 {
-  "photos": { "enabled": false, "root": "data/demo-fotos" },
+  "photos": { "enabled": false, "root": "data/demo-fotos", "mode": "viewer" },
   "music": { "root": "data/demo-musica", "playlist": "lista.m3u" },
   "news": { "topic": "noticias de hoy" },
   "launchers": { "whatsapp": true, "youtube": true, "notes": true, "calculator": true }

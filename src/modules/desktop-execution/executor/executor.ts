@@ -57,6 +57,18 @@ interface TaskRecord {
   /** Se corre hacia adelante lo que dure cada pausa. */
   deadline: number;
   pausedAt: number | null;
+  /** Lo que se eligió en la tarea (álbum), para que el visor del comunicador lo muestre. */
+  selection?: TaskSelection;
+}
+
+export interface TaskSelection {
+  kind: "album";
+  /** null si no hubo confianza suficiente para elegir uno. */
+  albumId: string | null;
+  label: string;
+  /** Quién decidió: Jev real o el mock de desarrollo. */
+  provider: "jev" | "mock";
+  confidence: number;
 }
 
 type StepResult = { verified: boolean; detail?: string };
@@ -110,6 +122,11 @@ export class TaskExecutor {
     rec.events.forEach(listener);
     rec.listeners.add(listener);
     return () => rec.listeners.delete(listener);
+  }
+
+  /** Qué eligió la tarea (por ejemplo, el álbum). undefined si no eligió nada. */
+  selection(taskId: string): TaskSelection | undefined {
+    return this.tasks.get(taskId)?.selection;
   }
 
   status(taskId: string): ExecutionStatus | undefined {
@@ -331,8 +348,27 @@ export class TaskExecutor {
       decision: { provider: d.provider.kind, question: op.question, answer: humanize(decision.answer), confidence: decision.confidence },
     });
     if (!folders.includes(decision.answer)) throw new TaskFailure("NOT_ALLOWED", "Jev eligió algo que no está entre los álbumes");
+    const confident = decision.confidence >= d.minConfidence;
+    rec.selection = {
+      kind: "album",
+      albumId: confident ? decision.answer : null,
+      label: confident ? humanize(decision.answer) : "todos los álbumes",
+      provider: d.provider.kind,
+      confidence: decision.confidence,
+    };
 
     const rootName = op.root.split("/").filter(Boolean).at(-1) ?? op.root;
+    if (op.mode === "viewer") {
+      // Visor del comunicador: no se abre nada encima; el resultado dice qué álbum mostrar (GET /api/desktop/tasks/:id/selection).
+      const chosen = confident ? decision.answer : null;
+      return {
+        operation: chosen ? `Preparar el álbum ${humanize(chosen)}` : "No estoy seguro de cuál: preparo todos los álbumes",
+        open: async () => {},
+        decidedByProvider: true,
+        // Lo observable acá es la elección validada contra los álbumes existentes; mostrarla es del comunicador.
+        fixedResult: { verified: true, detail: chosen ? `Álbum listo para ver: ${humanize(chosen)}` : `Álbumes listos para elegir: ${folders.length}` },
+      };
+    }
     if (decision.confidence < d.minConfidence) {
       // No adivina un álbum: abre la carpeta con todos para que la persona vea las opciones.
       return {

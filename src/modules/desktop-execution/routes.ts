@@ -7,6 +7,9 @@ import { HttpError, readJson, sendJson, type Route } from "../../../server/http.
 import type { ServerEnv } from "../../../server/env.ts";
 import { buildCatalog } from "./catalog.ts";
 import { loadDesktopProfile } from "./profile.ts";
+import { createReadStream } from "node:fs";
+import { REPO_ROOT } from "./adapters/desktop-adapter.ts";
+import { listAlbums, listPhotos, NotFound, photoFile } from "./photo-library.ts";
 import { availableActions, rankActions } from "./choice-engine.ts";
 import type { DecisionProvider } from "./providers/decision-provider.ts";
 import { JevDecisionProvider } from "./providers/jev-provider.ts";
@@ -31,7 +34,13 @@ export function createDesktopModule(env: ServerEnv) {
   const adapter = e.dryRun ? new DryRunDesktopAdapter() : new NodeDesktopAdapter(process.platform, { browser: process.env.DESKTOP_BROWSER || "chrome" });
   const history = new JsonlHistoryStore(e.historyFile);
   // Catálogo según el perfil (data/desktop-profile.json); sin perfil, el de demostración.
-  const catalog = buildCatalog(loadDesktopProfile());
+  const profile = loadDesktopProfile();
+  const catalog = buildCatalog(profile);
+  const photosRoot = profile.photos.root;
+  const notFound = (err: unknown): never => {
+    if (err instanceof NotFound) throw new HttpError(404, err.message);
+    throw err;
+  };
   const executor = new TaskExecutor({
     catalog,
     provider,
@@ -100,6 +109,38 @@ export function createDesktopModule(env: ServerEnv) {
           if (TERMINAL_STATUSES.includes(ev.status)) setTimeout(() => res.end(), 50);
         });
         req.on("close", unsubscribe);
+      },
+    },
+    // ---- Visor de fotos (solo lectura, por id; ver docs/JEV.md) ----
+    {
+      method: "GET",
+      path: "/api/desktop/albums",
+      handler: async (_req, res) => sendJson(res, 200, { albums: await listAlbums(REPO_ROOT, photosRoot) }),
+    },
+    {
+      method: "GET",
+      path: "/api/desktop/albums/:album/photos",
+      handler: async (_req, res, params) => {
+        const photos = await listPhotos(REPO_ROOT, photosRoot, params.album!).catch(notFound);
+        sendJson(res, 200, { albumId: params.album, photos });
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/desktop/albums/:album/photos/:photo",
+      handler: async (_req, res, params) => {
+        const f = await photoFile(REPO_ROOT, photosRoot, params.album!, params.photo!).catch(notFound);
+        res.writeHead(200, { "Content-Type": f.contentType, "Cache-Control": "private, max-age=300" });
+        createReadStream(f.path).pipe(res);
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/desktop/tasks/:id/selection",
+      handler: (_req, res, params) => {
+        const sel = executor.selection(params.id!);
+        if (!sel) throw new HttpError(404, "La tarea no eligió nada");
+        sendJson(res, 200, sel);
       },
     },
     ...(["pause", "resume", "cancel"] as const).map(

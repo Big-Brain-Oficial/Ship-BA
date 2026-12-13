@@ -61,6 +61,30 @@ Probado en Windows 11 (proveedor mock): "Ver las fotos del viaje a Mar del Plata
 
 **El `goal` es la clave de la integración:** desde el menú "← acciones" llega el genérico ("Ver las fotos de un viaje o de la familia") y Jev, sin pistas, abre todos los álbumes. Si el LLM (Integrante 2) propone una opción `DESKTOP_ACTION` con `actionId: "photos"` y `goal: "Ver las fotos del viaje a Mar del Plata"`, Jev abre ese álbum. No hace falta cambiar contratos.
 
+## Visor de fotos con la mirada: propuesta para el Integrante 4
+
+Con `"photos": { "enabled": true, "mode": "viewer" }` en el perfil, la tarea "Ver fotos" no abre nada encima del comunicador: Jev elige el álbum, se valida contra los existentes y la tarea termina con la elección disponible. **Mostrar y recorrer las fotos es de la UI.** Mi parte está hecha y probada por HTTP; no hace falta cambiar contratos.
+
+**Endpoints (solo lectura, por id; un id que no está en el listado da 404):**
+
+| Ruta | Respuesta |
+| --- | --- |
+| `GET /api/desktop/tasks/:id/selection` | `{ "kind": "album", "albumId": "mar-del-plata-2024", "label": "mar del plata 2024", "provider": "jev", "confidence": 0.92 }` · `albumId: null` si Jev no estuvo seguro · 404 si la tarea no eligió |
+| `GET /api/desktop/albums` | `{ "albums": [{ "id": "mar-del-plata-2024", "label": "mar del plata 2024", "photoCount": 2, "coverId": "mar-del-plata-2024-1.bmp" }] }` |
+| `GET /api/desktop/albums/:album/photos` | `{ "albumId": "...", "photos": [{ "id": "mar-del-plata-2024-1.bmp", "index": 1, "url": "/api/desktop/albums/mar-del-plata-2024/photos/mar-del-plata-2024-1.bmp" }] }` |
+| `GET /api/desktop/albums/:album/photos/:photo` | La imagen (`image/jpeg`, `png`, `bmp`, `gif`, `webp`) |
+
+**Flujo propuesto para la UI (sin tocar contratos):**
+
+1. Tarea `photos` en `SUCCEEDED` → pedir `/selection`.
+2. Con `albumId`: pedir sus fotos y mostrar la primera a pantalla completa, con "3 de 12".
+3. Sin `albumId` (Jev dudó): mostrar los álbumes de a 2 con su portada; ←/→ elige y parpadeo largo confirma. **Así se refina en vez de adivinar.**
+4. En el visor: **←** anterior, **→** siguiente, **↑** volver al comunicador (Escuchando).
+
+Decisión del Integrante 4: si el visor es una fase nueva de la máquina de estados (`AppPhase`, contrato) o un estado local de la UI mientras dura `Completed`. Lo segundo no toca contratos.
+
+Para la demo hacen falta fotos reales (con permiso de quien aparece) en `data/demo-fotos/` y prender `photos.enabled`.
+
 ## Catálogo configurable (`data/desktop-profile.json`)
 
 Capacidades, no apps de una persona. Lo personal va en el perfil, no en el código:
