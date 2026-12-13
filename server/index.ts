@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { env } from "./env.ts";
 import { HttpError, match, sendJson, type Route } from "./http.ts";
-import { communicationRoutes } from "../src/modules/communication/server/routes.ts";
+import { communicationRoutes, serverVoiceHealth } from "../src/modules/communication/server/routes.ts";
 import { createDesktopModule } from "../src/modules/desktop-execution/routes.ts";
 import type { HealthResponse } from "../src/contracts/index.ts";
 
@@ -17,7 +17,7 @@ const health: Route = {
       platform: process.platform,
       providers: {
         llm: env.llm.provider === "openai" && env.llm.apiKey && env.llm.model ? "openai" : "mock",
-        tts: env.tts.provider === "elevenlabs" && env.tts.apiKey ? "elevenlabs" : "browser",
+        tts: serverVoiceHealth(env), // "elevenlabs" = voz del servidor (Gemini o ElevenLabs); sin clave, "browser"
         decision: desktop.provider.kind,
         desktop: !env.desktop.enabled ? "disabled" : env.desktop.dryRun ? "dry_run" : "enabled",
       },
