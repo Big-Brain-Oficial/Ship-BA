@@ -1,10 +1,11 @@
-# Estado del equipo · ronda 7 · 16:36
+# Estado del equipo · ronda 8 · 16:52
 
-`main` en `17e4237` · check: 206 en verde · simulate: bien · `src/contracts` sin cambios.
+`main` en `404e7c8` · check: 208 en verde · simulate: bien · `src/contracts` sin cambios.
+Clon limpio: `npm install`, check y `npm start` bien.
 
-**Entró en esta ronda:** rediseño visual, modelo de respaldo del LLM, huecos de 150 ms en los gestos, pausa de escucha (con parpadeo apagada), pistas de música con etiqueta y tests del ejecutor sin fallas intermitentes.
+**Quién trabaja:** supervisor (`main`) y la sesión de calibración, que hace el producto final en `feat/producto-final` (todavía sin commits). Las demás ramas están cerradas.
 
-**Esperando decisión:** `feat/desktop-music` (`40956fe`). Cambia "Poner música" por "Música tranquila" y "Música con energía", y Jev elige la pista. Unida a `main` en una copia de prueba: 218 tests en verde. No se mergea sin el OK de Tobías porque cambia la demo.
+**Entró en esta ronda:** programa de Windows (acceso directo, pantalla completa, inicio automático). Probado desde el acceso directo en la notebook de Tobías, con Chrome y Edge, cámara real y voz. El permiso de cámara se aceptó automáticamente en la prueba: falta tocar "Permitir" una vez a mano.
 
 ## Plan hasta la entrega
 
@@ -12,8 +13,9 @@
 | --- | --- |
 | 16:30 | Corte de claves: LLM anda; la clave de TypeSafe está cargada pero da 401 |
 | 16:45 | Rediseño visual adentro: **hecho 16:29** |
-| 17:00 | **Congelamiento**: solo arreglos |
-| 17:00 a 17:30 | Ensayos con `DEMO.md` y video de respaldo |
+| 17:00 | Si Jev sigue en 401, se cambia el guion |
+| 17:20 | **Congelamiento**: solo arreglos |
+| 17:20 a 17:45 | Ensayos con `DEMO.md` y video de respaldo |
 | 17:45 | Repo verificado: clon limpio + `npm install` + `npm run dev` |
 | 18:00 | Entrega |
 
@@ -43,25 +45,25 @@
 | Escritorio | Cuenta regresiva de 2 s y cancelar con ↑ | Real | Solo por HTTP, en modo simulado |
 | Escritorio | Decisión de seguridad y orden de opciones (Jev) | **Mock** | No |
 | Core | Flujo completo, confirmar y cancelar | Real | Sin ensayo completo todavía |
+| Core | Programa de Windows: servidor único, acceso directo e inicio automático | Real | No. Probado de punta a punta por el supervisor |
 | Core | Modo proyector (`?demo`), portada, métricas, anillo y rediseño | Real | No. Verificado en Chrome en tres tamaños, con y sin `?demo` |
 
 ## Quedó afuera y por qué
 
 | Qué | Dónde está | Por qué |
 | --- | --- | --- |
+| Jev elige la pista ("Música tranquila", "Música con energía") | `40956fe`, `feat/desktop-music` | Decidido por Tobías: cambia la demo y sin Jev real elige un mock |
 | Visor de fotos con la mirada | `fb80ae5`, `feat/desktop-agent` | Función nueva grande sin pantalla hecha. Las fotos son de relleno y están apagadas en la demo |
 | Preguntar qué álbum cuando Jev duda | `d0a6c36`, `feat/desktop-agent` | Solo sirve para el visor |
 | `34fff7d` como commit suelto | `feat/desktop-agent` | Ya está en `main` como `1f4ca3c`, sin las fotos |
 | Historial de ejemplo (C5), malla de ojos (A6), iris (A7), captura de pantalla (C7) | Sin empezar | No son P0 y no llegan al congelamiento |
 | Voz clonada (B7) | Código en `main` | Faltan grabación, clave y consentimiento |
 
-Trabajo local sin subir de Gastón y del Integrante 2: preguntado, sin respuesta registrada.
-
 ## Riesgos para la demo, por gravedad
 
 1. **Gestos sin medir con una persona**: 10 intentos por gesto, "arriba" con cejas y los huecos de 150 ms. Respaldo: teclado.
 2. **Micrófono apagado y sin probar** en la notebook de Tobías (`VITE_TRANSCRIBER=text`). Sin él, la pregunta del jurado hay que escribirla.
-3. **Escritorio sin probar de verdad en la notebook de la demo.**
+3. **Escritorio sin probar de verdad en la notebook de la demo.** En la de Tobías ninguna acción iba a abrir: PowerShell no está en el PATH. Corregido en `server/env.ts`; falta probar "Poner música" con `DESKTOP_DRY_RUN=false`.
 4. **Gemini da 503 seguido** y la clave tiene cuota por minuto. El respaldo lo cubre; si fallan los dos, salen respuestas fijas.
 5. **El guion dice que Jev verifica la seguridad** y hoy eso es mock. Corregir el guion si la clave no anda.
 6. **"Poner música" no sale primera si se ensayó en las últimas 2 h** (checklist de `DEMO.md`).
