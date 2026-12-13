@@ -18,7 +18,7 @@ export interface RankedAction {
   reasons: string[];
 }
 
-export interface RankOptions {
+export interface RankOptions extends AvailabilityOptions {
   /** Probabilidades de Jev por actionId (0 a 1), si se consultó. */
   jevProbabilities?: Record<string, number>;
   /** Ventana de frecuencia. */
@@ -39,9 +39,19 @@ export function isMediaActive(catalog: readonly DesktopAction[], history: readon
   return history.some((h) => starters.has(h.actionId) && h.outcome === "SUCCEEDED" && now - h.at <= MEDIA_WINDOW_MS);
 }
 
-/** Acciones disponibles en este contexto. Lo que depende de un contexto ausente no se muestra. */
-export function availableActions(catalog: readonly DesktopAction[], history: readonly ActionHistoryEntry[], now: number): DesktopAction[] {
-  const media = isMediaActive(catalog, history, now);
+export interface AvailabilityOptions {
+  /** El sistema puede mandar teclas multimedia. Default false: sin certeza, no se ofrecen. */
+  mediaKeys?: boolean;
+}
+
+/** Acciones disponibles en este contexto. Lo que depende de un contexto ausente o no soportado no se muestra. */
+export function availableActions(
+  catalog: readonly DesktopAction[],
+  history: readonly ActionHistoryEntry[],
+  now: number,
+  opts: AvailabilityOptions = {},
+): DesktopAction[] {
+  const media = Boolean(opts.mediaKeys) && isMediaActive(catalog, history, now);
   return catalog.filter((a) => a.requires !== "media" || media);
 }
 
@@ -56,7 +66,7 @@ export function rankActions(
   const hourNow = new Date(now).getHours();
 
   const mediaOn = isMediaActive(catalog, history, now);
-  return availableActions(catalog, history, now)
+  return availableActions(catalog, history, now, opts)
     .map((action) => {
       const uses = history.filter((h) => h.actionId === action.id && now - h.at <= windowMs);
       const ok = uses.filter((h) => h.outcome === "SUCCEEDED");

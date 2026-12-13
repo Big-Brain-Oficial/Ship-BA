@@ -457,3 +457,13 @@ test("multimedia: el código de tecla viaja por variable de entorno; fuera de Wi
   assert.throws(() => buildMediaKeyCommand("next", "darwin"), /solo en Windows/);
   assert.throws(() => buildMediaKeyCommand("format_c" as never, "win32"), /no permitida/);
 });
+
+test("multimedia: el dry-run en macOS falla igual que el real (no esconde el error)", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider(), {}, new DryRunDesktopAdapter("darwin"));
+  assert.equal(adapter.canPressMediaKeys, false);
+  executor.start(task("media-next"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "OS_ERROR");
+  assert.equal(adapter.pressedKeys.length, 0);
+});
