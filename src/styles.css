@@ -112,6 +112,36 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 .topbar > span:last-child { font-size: var(--f1); color: var(--text-3); }
 .camera { display: block; width: var(--camera-w); aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r1); transform: scaleX(-1); background: var(--surface); }
 
+/* Escucha: indicador grande. Encendido = acento con punto que late; en pausa = apagado y tachado. */
+.mic {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s1) var(--s2);
+  border-radius: 999px;
+  font-size: var(--f2);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+}
+.mic ~ .metrics { margin-left: 0; }
+.mic ~ .camera-slot, .mic ~ span:last-child { margin-left: 0; }
+.mic.on { color: var(--accent); background: var(--accent-soft); }
+.mic.off { color: var(--text-2); background: var(--surface-2); }
+.mic-dot { position: relative; width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.mic.on .mic-dot { background: var(--accent); }
+.mic.on .mic-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: mic-pulse 1.6s var(--ease) infinite;
+}
+@keyframes mic-pulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(2.4); opacity: 0; } }
+.mic.off .mic-dot { border: 2px solid var(--text-3); }
+.mic.off .mic-dot::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text-3); transform: rotate(45deg); }
+
 /* Ayuda urgente: recordatorio chico y fijo, centrado arriba (↑). Ámbar porque es urgencia. */
 .urgent-hint {
   position: absolute;
@@ -131,6 +161,17 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 .urgent-hint.dim { opacity: 0.55; }
 .urgent-hint:hover { background: var(--warn-soft); opacity: 1; }
 .urgent-hint .gesture-progress rect { rx: calc(var(--r1) - 3px); stroke-width: 4px; }
+
+/* Pantallas chicas: el recordatorio entra en la fila (centrado en absoluto pisaba el estado y el micrófono). */
+@media (max-width: 1599px) {
+  .topbar { gap: var(--s2); }
+  .status-label { font-size: 24px; }
+  .urgent-hint { position: relative; left: auto; top: auto; transform: none; order: 1; margin-left: auto; }
+  .mic { order: 2; }
+  .metrics { order: 3; flex-direction: column; gap: 0; }
+  .camera-slot, .topbar > span:last-child { order: 4; }
+  .phase-Confirming .metrics { display: none; }
+}
 
 /* Escenario: el contenido de cada fase. */
 .stage { min-height: 0; display: grid; padding: 0 var(--s5); }

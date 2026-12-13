@@ -1,5 +1,5 @@
 // Módulo D · Pantalla principal. Dueño: Integrante 4.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Runtime } from "../modules/core/runtime.ts";
 import { visibleOptions, type AppMode } from "../modules/core/index.ts";
 import { config } from "../config/index.ts";
@@ -14,6 +14,7 @@ import { GestureProgress, useGestureProgress } from "./GestureProgress.tsx";
 import { ringTarget } from "./gesture-progress.ts";
 import { CalibrationScreen } from "./CalibrationScreen.tsx";
 import { SplashScreen } from "./SplashScreen.tsx";
+import { useCardsEnter, useSceneEnter, type EnterFrom } from "./motion.ts";
 import type { MediaPipeGestureSource } from "../modules/eye-tracking/mediapipe-source.ts";
 import type { Thresholds } from "../modules/eye-tracking/index.ts";
 
@@ -90,6 +91,19 @@ export function App({ runtime }: { runtime: Runtime }) {
     s.phase === "Executing" || (s.execution !== null && ["Completed", "Cancelled", "Error"].includes(s.phase) && s.confirmed?.option.kind === "DESKTOP_ACTION");
   const pick = (id: string): void => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" });
   const go = (mode: AppMode): void => runtime.orch.dispatch({ type: "GO", mode });
+
+  // Cambio de pantalla: elegir y confirmar son la misma pantalla (las tarjetas animan aparte).
+  const stageRef = useRef<HTMLElement>(null);
+  const scene = choosing ? `choose|${s.menu}|${s.transcript}` : `${s.phase}|${s.mode}`;
+  const prevMode = useRef(s.mode);
+  const enterFrom: EnterFrom =
+    s.mode === prevMode.current ? "below" : s.mode === "conversation" ? "left" : s.mode === "computer" ? "right" : prevMode.current === "conversation" ? "right" : "left";
+  useEffect(() => {
+    prevMode.current = s.mode;
+  }, [s.mode]);
+  useSceneEnter(stageRef, scene, enterFrom);
+  const modulesRef = useRef<HTMLDivElement>(null);
+  useCardsEnter(modulesRef, s.phase === "Listening" && s.mode === "home" ? "home" : "");
   const atHome = s.phase === "Listening" && s.mode === "home";
   // ↑ abre la ayuda urgente desde Escuchando (inicio o Módulo 1). En otras fases ↑ vuelve o cancela.
   const upIsHelp = s.phase === "Listening";
@@ -104,9 +118,16 @@ export function App({ runtime }: { runtime: Runtime }) {
       <header className="topbar">
         <div className="status" role="status">
           <span className="status-dot" aria-hidden="true" />
-          <span className="status-label">{atHome ? "Inicio" : s.phase === "Listening" && paused ? "Escucha en pausa" : PHASE_LABEL[s.phase]}</span>
+          <span className="status-label">{atHome ? "Inicio" : s.phase === "Listening" ? "Conversar" : PHASE_LABEL[s.phase]}</span>
           {s.faceLost && <span className="status-face">No te veo</span>}
         </div>
+        {/* Escucha: grande y claro. M la alterna (la maneja el transcriptor); el parpadeo largo, según config. */}
+        {runtime.listening && (
+          <div className={`mic ${paused ? "off" : "on"}`} role="status" aria-live="polite">
+            <span className="mic-dot" aria-hidden="true" />
+            <span className="mic-label">{paused ? "Micrófono en pausa" : "Escuchando"}</span>
+          </div>
+        )}
         {!helpOpen && (
           <button className={`urgent-hint ${upIsHelp ? "" : "dim"}`} onClick={openHelp} aria-label="Ayuda urgente">
             <span className="dir">↑</span> Ayuda urgente
@@ -117,11 +138,11 @@ export function App({ runtime }: { runtime: Runtime }) {
         <CameraPreview gestures={runtime.gestures} />
       </header>
 
-      <main className="stage">
+      <main className="stage" ref={stageRef}>
         {atHome && (
           <section className="start">
             <h1 className="start-title">¿Qué querés hacer?</h1>
-            <div className="modules">
+            <div className="modules" ref={modulesRef}>
               <button className="card module side-left" onClick={() => go("conversation")}>
                 <span className="arrow" aria-hidden="true">←</span>
                 <span className="module-num">Módulo 1</span>

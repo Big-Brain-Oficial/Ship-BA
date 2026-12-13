@@ -23,6 +23,7 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 - [ ] Después del último ensayo: cerrar el reproductor y mover `data/action-history.jsonl` a otra carpeta. Si no, por 2 h el menú arranca con "Pausar o seguir" y "Poner música" no aparece primera.
 - [ ] Luz de frente a Juan (aro o lámpara); nada de ventana atrás.
 - [ ] Calibración hecha con Juan en la silla de la demo.
+- [ ] Micrófono en pausa (`M`) hasta la pregunta del jurado: cualquier charla cerca se toma como pregunta y mueve la pantalla. `M` otra vez para escuchar.
 - [ ] Micrófono apuntando al jurado; volumen de parlantes probado en el lugar.
 - [ ] Celular con datos como respaldo del wifi.
 - [ ] Abrir `http://localhost:5173/?demo` en el proyector y poner pantalla completa (F11). Con `?demo` el panel de pruebas y el cursor no se ven.
