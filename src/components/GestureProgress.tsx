@@ -3,22 +3,18 @@ import { useEffect, useState } from "react";
 import type { GestureSource } from "../contracts/index.ts";
 import { NO_PROGRESS, parseProgressOverride, sameProgress, type GestureProgressValue } from "./gesture-progress.ts";
 
-const ICON: Record<string, string> = { LEFT: "←", RIGHT: "→", UP: "↑", BLINK_LONG: "◉" };
-
-/** Anillo SVG. Se posiciona con CSS (absoluto) dentro de su contenedor. */
+/**
+ * Borde que se completa DENTRO de su contenedor (tarjeta, indicación o "↑ otras"),
+ * nunca afuera. pathLength=100 hace que el trazo valga lo mismo en cualquier tamaño.
+ */
 export function GestureProgress({ gesture, value }: GestureProgressValue) {
   if (!gesture || value <= 0) return null;
-  const r = 44;
-  const c = 2 * Math.PI * r;
-  const done = value >= 1;
+  const v = Math.min(1, value);
   return (
-    <div className={`gesture-progress g-${gesture} ${done ? "done" : ""}`} aria-hidden="true">
-      <svg viewBox="0 0 100 100">
-        <circle className="track" cx="50" cy="50" r={r} />
-        <circle className="fill" cx="50" cy="50" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - value)} />
-      </svg>
-      <span>{ICON[gesture]}</span>
-    </div>
+    <svg className={`gesture-progress g-${gesture} ${v >= 1 ? "done" : ""}`} aria-hidden="true" preserveAspectRatio="none">
+      <rect className="gp-track" pathLength={100} />
+      <rect className="gp-fill" pathLength={100} strokeDasharray="100 100" strokeDashoffset={100 * (1 - v)} />
+    </svg>
   );
 }
 
@@ -30,10 +26,10 @@ export function GestureProgress({ gesture, value }: GestureProgressValue) {
 type WithProgress = { progress?: (now: number) => GestureProgressValue };
 
 export function useGestureProgress(gestures: GestureSource): GestureProgressValue {
-  const [p, setP] = useState<GestureProgressValue>(
-    () => (typeof location !== "undefined" ? parseProgressOverride(location.search) : null) ?? NO_PROGRESS,
-  );
+  const [override] = useState(() => (typeof location !== "undefined" ? parseProgressOverride(location.search) : null));
+  const [p, setP] = useState<GestureProgressValue>(override ?? NO_PROGRESS);
   useEffect(() => {
+    if (override) return; // ?progress=… fija el valor para probar el diseño: no se lee la cámara
     const src = gestures as unknown as WithProgress;
     if (typeof src.progress !== "function") return;
     let raf = 0;
@@ -44,6 +40,6 @@ export function useGestureProgress(gestures: GestureSource): GestureProgressValu
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [gestures]);
+  }, [gestures, override]);
   return p;
 }

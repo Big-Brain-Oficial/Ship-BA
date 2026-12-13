@@ -29,7 +29,7 @@ export function HarnessPanel({ runtime, state, onClose }: { runtime: Runtime; st
     <aside className="harness">
       <header>
         <strong>Panel de pruebas</strong>
-        <button onClick={onClose}>H ✕</button>
+        <button onClick={onClose}>Cerrar (H)</button>
       </header>
 
       <div className="badges">

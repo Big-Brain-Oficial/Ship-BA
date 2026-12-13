@@ -8,43 +8,51 @@ interface Props {
   confirming: boolean;
   loading: boolean;
   onPick: (id: string) => void;
-  /** Anillo del gesto en curso y sobre qué tarjeta va (ver ringTarget). */
+  /** Progreso del gesto en curso y sobre qué opción va (ver ringTarget). */
   progress?: GestureProgressValue;
   ringSide?: "left" | "right" | null;
 }
 
-/** Dos tarjetas enormes: izquierda y derecha. Clic = confirmación del cuidador. */
+const SIDES = ["left", "right"] as const;
+
+/**
+ * Dos opciones enormes. La dirección se lee por posición: la izquierda pegada a la izquierda,
+ * la derecha pegada a la derecha. Clic = confirmación del cuidador.
+ */
 export function OptionCards({ options, highlightedId, confirming, loading, onPick, progress, ringSide = null }: Props) {
   if (loading) {
     return (
-      <div className="cards">
-        <div className="card skeleton">←</div>
-        <div className="card skeleton">→</div>
+      <div className="cards loading" aria-busy="true">
+        {SIDES.map((side) => (
+          <div key={side} className={`card side-${side} skeleton`}>
+            <span className="label">Pensando…</span>
+          </div>
+        ))}
       </div>
     );
   }
-  const [left, right] = options;
   return (
-    <div className="cards">
-      {[left, right].map((o, i) =>
-        o ? (
+    <div className={`cards ${confirming ? "confirming" : ""} ${highlightedId ? "has-active" : ""}`}>
+      {SIDES.map((side, i) => {
+        const o = options[i];
+        if (!o) return <div key={side} className={`card side-${side} empty`} />;
+        const active = o.id === highlightedId;
+        return (
           <button
             key={o.id}
-            className={`card ${o.id === highlightedId ? "active" : ""} ${o.urgent ? "urgent" : ""} kind-${o.kind}`}
+            className={`card side-${side} ${active ? "active" : ""} ${o.urgent ? "urgent" : ""} kind-${o.kind}`}
             onClick={() => onPick(o.id)}
           >
-            <span className="arrow">{i === 0 ? "←" : "→"}</span>
+            <span className="arrow" aria-hidden="true">
+              {side === "left" ? "←" : "→"}
+            </span>
             <span className="label">{o.label}</span>
-            {o.kind === "DESKTOP_ACTION" && <span className="tag">acción</span>}
-            {progress && ringSide === (i === 0 ? "left" : "right") && <GestureProgress {...progress} />}
-            {o.id === highlightedId && confirming && (
-              <span className="confirm-hint">Parpadeo largo para {o.kind === "SPEAK" ? "decirlo" : "hacerlo"}</span>
-            )}
+            {o.kind === "DESKTOP_ACTION" && <span className="tag">Acción en la compu</span>}
+            {active && confirming && <span className="confirm-hint">Parpadeo largo para {o.kind === "SPEAK" ? "decirlo" : "hacerlo"}</span>}
+            {progress && ringSide === side && <GestureProgress {...progress} />}
           </button>
-        ) : (
-          <div key={i} className="card empty" />
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }

@@ -82,8 +82,103 @@ export function App({ runtime }: { runtime: Runtime }) {
   const pages = Math.ceil(s.options.length / config.pageSize);
   const spoken = s.confirmed?.option.kind === "SPEAK" ? s.confirmed.option.payload.text : "";
 
+  const choosing = s.phase === "Generating" || s.phase === "Selecting" || s.phase === "Confirming";
+  const showExecution =
+    s.phase === "Executing" || (s.execution !== null && ["Completed", "Cancelled", "Error"].includes(s.phase) && s.confirmed?.option.kind === "DESKTOP_ACTION");
+  const pick = (id: string): void => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" });
+
+  // Tres zonas fijas que nunca se pisan: barra superior, escenario y ayuda rápida.
+  // Splash, calibración y el cajón de desarrollo (H) se superponen sin mover el layout.
   return (
     <div className={`app phase-${s.phase} menu-${s.menu ?? "none"} ${urgentSpeech ? "urgent-speech" : ""} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
+      <header className="topbar">
+        <div className="status" role="status">
+          <span className="status-dot" aria-hidden="true" />
+          <span className="status-label">{PHASE_LABEL[s.phase]}</span>
+          {s.faceLost && <span className="status-face">No te veo</span>}
+        </div>
+        {(DEMO || !harness) && <MetricsBadge metrics={runtime.orch.metrics} />}
+        <CameraPreview gestures={runtime.gestures} />
+      </header>
+
+      <main className="stage">
+        {s.phase === "Listening" && (
+          <section className="home">
+            <div className="hint hint-up">
+              <span className="dir">↑</span> Ayuda rápida{ringOn("up")}
+            </div>
+            <div className="hint hint-left">
+              <span className="dir">←</span> Hacer algo en la compu{ringOn("left")}
+            </div>
+            <div className="listening">
+              <p className="partial">{s.partialTranscript || "Escuchando la conversación…"}</p>
+            </div>
+            <div className="hint hint-right">
+              Frases rápidas <span className="dir">→</span>{ringOn("right")}
+            </div>
+          </section>
+        )}
+
+        {choosing && (
+          <section className="choose">
+            <div className="choose-head">
+              <h2 className="question">
+                <small>{MENU_TITLE[s.menu ?? "answers"]}</small>
+                {s.menu === "answers" && s.transcript && <span>“{s.transcript}”</span>}
+              </h2>
+              <div className="more">
+                <span className="dir">↑</span> {s.phase === "Confirming" ? "volver" : pages > s.page + 1 || s.menu === "answers" ? "otras" : "salir"}
+                {ringOn("up")}
+              </div>
+            </div>
+            <OptionCards
+              loading={s.phase === "Generating"}
+              options={opts}
+              highlightedId={s.highlighted !== null ? s.options[s.highlighted]?.id ?? null : null}
+              confirming={s.phase === "Confirming"}
+              onPick={pick}
+              progress={progress}
+              ringSide={ring === "left" || ring === "right" ? ring : null}
+            />
+          </section>
+        )}
+
+        {s.phase === "Speaking" && (
+          <section className={`speaking ${urgentSpeech ? "urgent" : ""}`}>
+            <p className="eyebrow">{urgentSpeech ? "Aviso urgente" : "Diciendo"}</p>
+            <p className="said">{spoken}</p>
+            <p className="aside">
+              <span className="dir">↑</span> para callar
+            </p>
+          </section>
+        )}
+
+        {showExecution && (
+          <ExecutionPanel label={s.confirmed?.option.label ?? ""} event={s.execution} phase={s.phase} decision={s.decision} hideMock={DEMO} />
+        )}
+
+        {s.phase === "Completed" && s.confirmed?.option.kind === "SPEAK" && (
+          <section className="done">
+            <p className="eyebrow">Dicho</p>
+            <p className="done-text">{spoken}</p>
+          </section>
+        )}
+        {s.phase === "Cancelled" && !s.execution && (
+          <section className="done muted">
+            <p className="done-text">Cancelado</p>
+          </section>
+        )}
+        {s.phase === "Error" && !s.execution && (
+          <section className="done error">
+            <p className="eyebrow">Algo falló</p>
+            <p className="done-text">{s.error}</p>
+          </section>
+        )}
+      </main>
+
+      <QuickHelpBar onPick={pick} />
+
+      {harness && <HarnessPanel runtime={runtime} state={s} onClose={() => setHarness(false)} />}
       {splash && <SplashScreen gestures={runtime.gestures} onDismiss={closeSplash} />}
       {/* Calibración (tecla C): capa a pantalla completa encima de todo. */}
       {calibrating && calibratable && (
@@ -97,72 +192,6 @@ export function App({ runtime }: { runtime: Runtime }) {
           onCancel={() => setCalibrating(false)}
         />
       )}
-      <main className="stage">
-        <header className="topbar">
-          <span className={`pill pill-${s.phase}`}>{PHASE_LABEL[s.phase]}</span>
-          {s.faceLost && <span className="pill pill-warn">No te veo</span>}
-          <CameraPreview gestures={runtime.gestures} />
-        </header>
-
-        {s.phase === "Listening" && (
-          <section className="home">
-            <div className="listening">
-              <div className="pulse" />
-              <p className="partial">{s.partialTranscript || "Escuchando la conversación…"}</p>
-            </div>
-            <div className="hint hint-up">↑ Ayuda rápida{ringOn("up")}</div>
-            <div className="hint hint-left">← Hacer algo en la compu{ringOn("left")}</div>
-            <div className="hint hint-right">Frases rápidas →{ringOn("right")}</div>
-          </section>
-        )}
-
-        {(s.phase === "Generating" || s.phase === "Selecting" || s.phase === "Confirming") && (
-          <section className="choose">
-            <h2 className="question">
-              <small>{MENU_TITLE[s.menu ?? "answers"]}</small>
-              {s.menu === "answers" && <span>“{s.transcript}”</span>}
-            </h2>
-            <div className="more">
-              ↑ {s.phase === "Confirming" ? "volver" : pages > s.page + 1 || s.menu === "answers" ? "otras" : "salir"}
-              {ringOn("up")}
-            </div>
-            <OptionCards
-              loading={s.phase === "Generating"}
-              options={opts}
-              highlightedId={s.highlighted !== null ? s.options[s.highlighted]?.id ?? null : null}
-              confirming={s.phase === "Confirming"}
-              onPick={(id) => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" })}
-              progress={progress}
-              ringSide={ring === "left" || ring === "right" ? ring : null}
-            />
-          </section>
-        )}
-
-        {s.phase === "Speaking" && (
-          <section className={`speaking ${urgentSpeech ? "urgent" : ""}`}>
-            {urgentSpeech && <p className="urgent-tag">Aviso urgente</p>}
-            <div className="wave">
-              <i /><i /><i /><i /><i />
-            </div>
-            <p className="said">{spoken}</p>
-            <small>↑ para callar</small>
-          </section>
-        )}
-
-        {(s.phase === "Executing" || (s.execution && ["Completed", "Cancelled", "Error"].includes(s.phase) && s.confirmed?.option.kind === "DESKTOP_ACTION")) && (
-          <ExecutionPanel label={s.confirmed?.option.label ?? ""} event={s.execution} phase={s.phase} decision={s.decision} hideMock={DEMO} />
-        )}
-
-        {s.phase === "Completed" && s.confirmed?.option.kind === "SPEAK" && <section className="done">✓ Dicho</section>}
-        {s.phase === "Cancelled" && !s.execution && <section className="done muted">Cancelado</section>}
-        {s.phase === "Error" && !s.execution && <section className="done error">{s.error}</section>}
-
-        <QuickHelpBar onPick={(id) => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" })} />
-      </main>
-
-      {/* Métricas: en modo demo, o cuando el panel (que ya las muestra) está oculto. */}
-      {(DEMO || !harness) && <MetricsBadge metrics={runtime.orch.metrics} />}
-      {harness && <HarnessPanel runtime={runtime} state={s} onClose={() => setHarness(false)} />}
     </div>
   );
 }
