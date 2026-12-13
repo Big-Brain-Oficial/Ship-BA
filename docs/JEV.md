@@ -35,8 +35,11 @@ En el servidor cada llamada también queda en el log: `[jev] choice 142 ms`.
 
 | Acción | Cómo abre | Cómo se verifica | Resultado |
 | --- | --- | --- | --- |
-| Poner música | `Start-Process chrome --new-window <url>` (PowerShell, URL por variable de entorno) | Aparece una ventana **nueva** con "Spotify" en el título (UI Automation) | 5 de 5; ventana detectada a los 1,4 a 2,9 s |
-| Noticias de Racing | Igual | Título con "Racing" | OK (antes fallaba: `cmd` cortaba la URL en `&`) |
+| Poner música | Reproduce `data/demo-musica/lista.m3u` con el reproductor de Windows | Windows informa **`Playing`** (sesión multimedia del sistema); después vuelve el foco al comunicador | OK: "Sonando: 01-melodia-tranquila", 5,7 s con la cuenta regresiva |
+| Pausar / seguir | Tecla multimedia | El estado cambia `Playing` ↔ `Paused` | OK: "En pausa" y "Sonando de nuevo" |
+| Siguiente, volumen | Tecla multimedia | No se puede verificar (WAV sin título) | Tecla enviada, `verified: false` |
+| Noticias: {tema del perfil} | `Start-Process chrome --new-window <url>` (PowerShell, URL por variable de entorno) | Ventana **nueva** con el tema en el título (UI Automation) | OK, 5,7 s con la cuenta regresiva (antes, con Racing, fallaba: `cmd` cortaba la URL en `&`) |
+| YouTube, WhatsApp | Igual | Título con "YouTube" / "WhatsApp" | Lanzadores: abren y nada más |
 | Calculadora | `Start-Process calc` | Proceso `CalculatorApp.exe` | OK |
 | Escribir una nota | `Start-Process notepad` | Proceso `notepad.exe` | OK (antes se colgaba 8 s: el Bloc de notas de Windows 11 hereda los pipes) |
 
@@ -46,7 +49,7 @@ En el servidor cada llamada también queda en el log: `[jev] choice 142 ms`.
 
 ## Tarea "Ver fotos": donde Jev decide de verdad
 
-**Apagada en la demo:** `PHOTOS_ENABLED = false` en `catalog.ts`, porque las imágenes son de relleno. Con el flag en `true`, `actionId: "photos"` sigue el ciclo **observar → Jev elige → validar → abrir → verificar**:
+**Apagada en la demo** porque las imágenes son de relleno: se prende con `"photos": { "enabled": true }` en `data/desktop-profile.json` (default `PHOTOS_ENABLED` en `catalog.ts`). Prendida, `actionId: "photos"` sigue el ciclo **observar → Jev elige → validar → abrir → verificar**:
 
 1. Lista las subcarpetas de `data/demo-fotos/` (solo lectura, dentro del repo, sin `..` ni rutas absolutas).
 2. Jev `choice` con esas carpetas como criterios y el `goal` de la tarea como estado.
@@ -58,6 +61,24 @@ Probado en Windows 11 (proveedor mock): "Ver las fotos del viaje a Mar del Plata
 
 **El `goal` es la clave de la integración:** desde el menú "← acciones" llega el genérico ("Ver las fotos de un viaje o de la familia") y Jev, sin pistas, abre todos los álbumes. Si el LLM (Integrante 2) propone una opción `DESKTOP_ACTION` con `actionId: "photos"` y `goal: "Ver las fotos del viaje a Mar del Plata"`, Jev abre ese álbum. No hace falta cambiar contratos.
 
+## Catálogo configurable (`data/desktop-profile.json`)
+
+Capacidades, no apps de una persona. Lo personal va en el perfil, no en el código:
+
+```json
+{
+  "photos": { "enabled": false, "root": "data/demo-fotos" },
+  "music": { "root": "data/demo-musica", "playlist": "lista.m3u" },
+  "news": { "topic": "Racing Club" },
+  "launchers": { "whatsapp": true, "youtube": true, "notes": true, "calculator": true }
+}
+```
+
+- El servidor valida campo por campo: carpetas solo dentro de `data/` y sin `..`, música solo `.m3u`, `.mp3` o `.wav`, tema con letras, números y espacios. Lo inválido vuelve al valor de demo con un aviso en la consola.
+- **Capacidades completas** (`completes: true`): la persona termina sola (música local y sus controles). **Lanzadores** (WhatsApp, YouTube, notas, calculadora): abren y después hace falta teclado o mouse. Quedan por compatibilidad, con menos prioridad.
+- Los ids que usan otros módulos (`music`) no cambiaron. `racing` ya no existe: ahora es `news`.
+- La música de `data/demo-musica/` es sintetizada (sin derechos de autor). Se puede reemplazar por archivos propios y una `lista.m3u`.
+
 ## Control multimedia: se completa entero con la mirada
 
 Criterio: al terminar, ¿la persona consiguió algo que antes tenía que pedirle a otra persona? "Pausá", "pasá el tema" y "bajá el volumen" lo cumplen.
@@ -65,7 +86,7 @@ Criterio: al terminar, ¿la persona consiguió algo que antes tenía que pedirle
 - Teclas multimedia de Windows (reproducir/pausar, siguiente, volumen). Actúan sobre lo que esté sonando (Spotify, YouTube, reproductor) **sin sacarle el foco a la app de mirada** ni pedir mouse. Probado en Windows 11: ~1,1–1,3 s.
 - **Disponibles según el contexto, por regla y no por Jev:** solo aparecen si en las últimas 2 h se abrió música o videos con éxito; en ese caso van primeras y "Poner música" baja de prioridad.
 - No consultan a Jev: son locales y se deshacen con la misma tecla. Jev se reserva para lo que una regla no resuelve, como elegir un álbum a partir de lo que pidió la persona.
-- `verified: false`: Windows no informa el efecto de la tecla, y no se inventa.
+- Pausar/seguir se **verifica** con el estado de Windows (`Playing` ↔ `Paused`). Siguiente y volumen quedan con `verified: false`: Windows no informa el efecto, y no se inventa.
 
 ## Qué decide Jev y qué decide una regla
 
@@ -85,4 +106,14 @@ Criterio: al terminar, ¿la persona consiguió algo que antes tenía que pedirle
 ## Pendientes y avisos para el equipo
 
 - `ThinkPad.mjs` obliga a usar dry-run: con ese lanzador no se abre nada de verdad. Para la demo real: `npm run dev` con `DESKTOP_DRY_RUN=false`, o agregarle un modo real (Integrante 4).
-- Spotify Web sin sesión iniciada no reproduce: dejar Chrome logueado en la ThinkPad.
+- La música es local: no hace falta Spotify ni sesión iniciada.
+
+## Cómo probar Jev real en la notebook de la demo
+
+La clave de TypeSafe vive solo en el `.env` de la máquina que corre el servidor. No se pega en el grupo ni se commitea.
+
+1. `git pull` y `npm install` dentro de `Ship-BA`.
+2. `Copy-Item .env.example .env` y `notepad .env`: `DECISION_PROVIDER=jev`, `TYPESAFE_API_KEY=<clave>`, `JEV_MODEL=jev-latest`, `DESKTOP_ENABLED=true`, `DESKTOP_DRY_RUN=false`.
+3. `npx tsx src/modules/desktop-execution/providers/jev-probe.ts 5`: lista modelos, decisiones, confianza y latencias. Anotar el resultado arriba en "Latencias". `HTTP 401` = clave mal; error de modelo = poner en `JEV_MODEL` uno de los listados.
+4. `npm run dev` (no `node ThinkPad.mjs --iniciar`: obliga a dry-run). En `http://localhost:8787/api/health` tiene que decir `"decision": "jev"` y `"desktop": "enabled"`.
+5. En Chrome, `http://localhost:5173`: **←** acciones, elegir con ←/→, **Espacio** confirma. "Poner música" tiene que sonar y el panel mostrar "Jev: … confianza X%". **↑** durante la cuenta regresiva cancela; **F** simula perder la cara (pausa).

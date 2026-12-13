@@ -25,7 +25,7 @@ Texto para decir en voz alta, basado en el guion de [DEMO.md](DEMO.md). Ritmo: u
 > Si ninguna le sirve, mira arriba y pide otras.
 > La IA propone; Juan decide.
 
-**0:55 – 1:15 · Actuar en la compu** [← acciones → "Poner música" → parpadeo → se abre Spotify; se ve la decisión de Jev]
+**0:55 – 1:15 · Actuar en la compu** [← acciones → "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música y la pantalla vuelve sola al comunicador; se ve la decisión de Jev]
 
 > Y no solo habla: también hace.
 > Mira a la izquierda, elige poner música, confirma con un parpadeo largo.
@@ -65,7 +65,7 @@ Si deja de verse la cara, la tarea en curso se pausa sola, y un parpadeo largo l
 3. [ ] `VITE_GESTURE_SOURCE=mediapipe` y cámara a 25 fps o más.
 4. [ ] Luz de frente a Juan (aro o lámpara) y ninguna ventana atrás.
 5. [ ] Calibración hecha con Juan sentado en la silla de la demo: las barras de umbrales se ponen verdes con cada gesto y no solas.
-6. [ ] `DESKTOP_DRY_RUN=false` y "Poner música" probada 2 veces en esta notebook.
+6. [ ] `DESKTOP_DRY_RUN=false` y "Poner música" probada 2 veces en esta notebook; después, reproductor cerrado e historial apartado (ver checklist de DEMO.md).
 7. [ ] Micrófono apuntando al jurado y volumen de los parlantes probado en el lugar.
 8. [ ] Panel de pruebas oculto (`H`) y la pantalla en el proyector.
 9. [ ] Hotspot del celular listo como respaldo del wifi.

@@ -7,7 +7,7 @@ import type { DesktopTask, ExecutionErrorCode, ExecutionEvent, ExecutionStatus }
 import { TERMINAL_STATUSES } from "../../../contracts/index.ts";
 import { describeOperation, type DesktopAction, type DesktopOperation } from "../catalog.ts";
 import type { DecisionProvider } from "../providers/decision-provider.ts";
-import type { DesktopAdapter } from "../adapters/desktop-adapter.ts";
+import { COMMUNICATOR_TITLE, type DesktopAdapter } from "../adapters/desktop-adapter.ts";
 import type { HistoryStore } from "./history-store.ts";
 
 export interface ExecutorDeps {
@@ -75,6 +75,10 @@ interface OpenPlan {
   skipProvider?: boolean;
   /** Resultado fijo cuando no hay nada observable que verificar. */
   fixedResult?: StepResult;
+  /** Verificación propia (reemplaza a la de ventanas/procesos). */
+  verifyFn?: () => Promise<StepResult>;
+  /** Después de verificar, devolver el foco al comunicador (lo abierto no necesita la ventana: audio). */
+  returnToCommunicator?: boolean;
 }
 
 export class TaskExecutor {
@@ -154,7 +158,7 @@ export class TaskExecutor {
 
       // 2. Planear qué se abre. En "pick_folder": observar → Jev elige → validar contra lo observado.
       const plan =
-        act.op.kind === "pick_folder" ? await this.planFolder(rec, act.op) : act.op.kind === "media_key" ? this.planMedia(act.op) : this.planDirect(act);
+        act.op.kind === "pick_folder" ? await this.planFolder(rec, act.op) : act.op.kind === "media_key" ? this.planMedia(act.op) : act.op.kind === "play_media" ? this.planPlay(act.op) : this.planDirect(act);
       const operation = plan.operation;
 
       // Foto de las ventanas antes de abrir: arranca en paralelo con Jev y se espera antes de abrir
@@ -197,6 +201,16 @@ export class TaskExecutor {
         { operation, run: plan.open },
         { operation: "Verificar que quedó abierta", run: async () => this.verify(rec, act, plan, windowsBefore) },
       ];
+      if (plan.returnToCommunicator) {
+        steps.push({
+          operation: "Volver al comunicador",
+          run: async () => {
+            const ok = await d.adapter.focusWindow(COMMUNICATOR_TITLE);
+            // No pisa el resultado de la verificación: solo informa si no pudo volver.
+            if (!ok) console.warn("[desktop] no pude volver a la ventana del comunicador");
+          },
+        });
+      }
       const maxSteps = d.maxSteps ?? EXECUTOR_DEFAULTS.maxSteps;
       if (steps.length > maxSteps) throw new TaskFailure("NOT_ALLOWED", "La tarea supera el límite de pasos");
 
@@ -243,12 +257,49 @@ export class TaskExecutor {
   }
 
   private planMedia(op: Extract<DesktopOperation, { kind: "media_key" }>): OpenPlan {
+    const a = this.deps.adapter;
+    let before: string | undefined;
+    const sent: StepResult = { verified: false, detail: "Tecla enviada; el sistema no informa el efecto" };
     return {
       operation: `Tecla multimedia: ${op.key}`,
-      open: () => this.deps.adapter.pressMediaKey(op.key),
+      open: async () => {
+        if (op.key === "play_pause") before = (await a.mediaState())?.status;
+        await a.pressMediaKey(op.key);
+      },
       decidedByProvider: false,
       skipProvider: true,
-      fixedResult: { verified: false, detail: "Tecla enviada; el sistema no informa el efecto" },
+      // Pausar/reanudar se puede comprobar: el estado de Windows tiene que cambiar.
+      verifyFn: async () => {
+        if (op.key !== "play_pause" || !before) return sent;
+        const limit = Date.now() + (this.deps.verifyTimeoutMs ?? EXECUTOR_DEFAULTS.verifyTimeoutMs);
+        for (;;) {
+          const now = (await a.mediaState())?.status;
+          if (now && now !== before) return { verified: true, detail: now === "Paused" ? "En pausa" : "Sonando de nuevo" };
+          if (Date.now() >= limit) return { verified: false, detail: "El sistema no informó el cambio" };
+          await sleep(this.deps.verifyPollMs ?? EXECUTOR_DEFAULTS.verifyPollMs);
+        }
+      },
+    };
+  }
+
+  /** Música local: reproducir, comprobar que suena de verdad y volver al comunicador. */
+  private planPlay(op: Extract<DesktopOperation, { kind: "play_media" }>): OpenPlan {
+    const a = this.deps.adapter;
+    return {
+      operation: "Poner la música",
+      open: () => a.playMedia(op.root, op.file),
+      decidedByProvider: false,
+      returnToCommunicator: true,
+      // Abrir el reproductor no es reproducir: se espera a que Windows informe "Playing".
+      verifyFn: async () => {
+        const limit = Date.now() + (this.deps.verifyTimeoutMs ?? EXECUTOR_DEFAULTS.verifyTimeoutMs);
+        for (;;) {
+          const st = await a.mediaState();
+          if (st?.status === "Playing") return { verified: true, detail: `Sonando${st.title ? `: ${st.title}` : ""}` };
+          if (Date.now() >= limit) return { verified: false, detail: st ? `El reproductor quedó en ${st.status}` : "No se detectó reproducción" };
+          await sleep(this.deps.verifyPollMs ?? EXECUTOR_DEFAULTS.verifyPollMs);
+        }
+      },
     };
   }
 
@@ -304,6 +355,7 @@ export class TaskExecutor {
   /** Verifica el resultado observable: ventana nueva (URLs, carpetas) o proceso abierto (apps). */
   private async verify(rec: TaskRecord, action: DesktopAction, plan: OpenPlan, before: string[]): Promise<StepResult> {
     const d = this.deps;
+    if (plan.verifyFn) return plan.verifyFn();
     if (plan.fixedResult) return plan.fixedResult;
     if (plan.verifyWord && !d.adapter.canReadWindows) {
       // Sin títulos de ventanas en este sistema: se mantiene el comportamiento previo, sin esperar.

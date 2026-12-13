@@ -10,7 +10,7 @@ import { waitFor } from "./helpers.ts";
 import type { ExecutorDeps } from "../src/modules/desktop-execution/executor/executor.ts";
 import type { ChoiceDecision, DecisionProvider } from "../src/modules/desktop-execution/providers/decision-provider.ts";
 import { buildMediaKeyCommand, buildOpenCommand, buildOpenFolderCommand, parseWindowTitles, resolveInside } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -64,18 +64,18 @@ test("fuera del catálogo: NOT_ALLOWED, sin consultar al proveedor ni abrir otra
 
 test("cuenta regresiva: avisa 2 y 1 antes de abrir", async () => {
   const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 20 });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const openedAt: [string, number][] = [];
   executor.subscribe("t1", (e) => e.status === "RUNNING" && openedAt.push([e.message, adapter.opened.length]));
   await waitFor(() => executor.status("t1") === "SUCCEEDED");
-  assert.deepEqual(openedAt.slice(0, 3), [["Abriendo en 2…", 0], ["Abriendo en 1…", 0], ["Abrir https://open.spotify.com", 0]]);
+  assert.deepEqual(openedAt.slice(0, 3), [["Abriendo en 2…", 0], ["Abriendo en 1…", 0], ["Abrir https://www.youtube.com", 0]]);
   assert.equal(adapter.opened.length, 1);
 });
 
 for (const n of [2, 1]) {
   test(`cancelar durante la cuenta ("Abriendo en ${n}…") no abre nada`, async () => {
     const { executor, adapter, history } = setupWith(new ScriptedProvider(), { countdownStepMs: 30 });
-    executor.start(task("music"));
+    executor.start(task("youtube"));
     const events = collect(executor, "t1");
     await waitFor(() => events.at(-1)?.message === `Abriendo en ${n}…`);
     assert.ok(executor.cancel("t1"));
@@ -87,7 +87,7 @@ for (const n of [2, 1]) {
 
 test("pausar durante la cuenta: no abre hasta reanudar", async () => {
   const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 20 });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.message === "Abriendo en 1…");
   assert.ok(executor.pause("t1"));
@@ -109,7 +109,7 @@ test("el filtro de seguridad puede frenar la acción", async () => {
 
 test("módulo apagado: falla con DISABLED sin abrir nada", async () => {
   const { executor, adapter } = setup({ enabled: false });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "FAILED");
   assert.equal(events.at(-1)?.error?.code, "DISABLED");
@@ -118,7 +118,7 @@ test("módulo apagado: falla con DISABLED sin abrir nada", async () => {
 
 test("pausa y reanuda; cancelar corta entre pasos", async () => {
   const { executor, adapter } = setup({ stepDelayMs: 30 });
-  executor.start(task("music", "t2"));
+  executor.start(task("news", "t2"));
   const events = collect(executor, "t2");
   await waitFor(() => events.some((e) => e.status === "RUNNING"));
   assert.ok(executor.pause("t2"));
@@ -210,24 +210,24 @@ test("parseWindowTitles acepta lista, string suelto y vacío", () => {
   assert.deepEqual(parseWindowTitles(""), []);
 });
 
-test("URL: verifica que apareció una ventana nueva de Spotify", async () => {
+test("URL: verifica que apareció una ventana nueva de YouTube", async () => {
   const { executor } = setupWith(new ScriptedProvider());
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   const result = events.at(-1)?.result;
   assert.equal(result?.verified, true);
-  assert.match(result?.detail ?? "", /Spotify/);
+  assert.match(result?.detail ?? "", /YouTube/);
 });
 
 test("URL: si no aparece una ventana nueva, verified es false (no se inventa)", async () => {
   class AlreadyOpen extends DryRunDesktopAdapter {
     override async windowTitles(): Promise<string[]> {
-      return ["Spotify - Web Player - Google Chrome"];
+      return ["YouTube - Google Chrome"];
     }
   }
   const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 30 }, new AlreadyOpen("win32"));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(events.at(-1)?.result?.verified, false);
@@ -236,7 +236,7 @@ test("URL: si no aparece una ventana nueva, verified es false (no se inventa)", 
 test("pausa durante PLANNING: no avanza ni abre nada hasta reanudar", async () => {
   const safe = deferred<number>();
   const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => safe.promise }));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.some((e) => e.status === "PLANNING"));
   assert.ok(executor.pause("t1"));
@@ -252,7 +252,7 @@ test("pausa durante PLANNING: no avanza ni abre nada hasta reanudar", async () =
 test("cancelar mientras Jev piensa: no abre nada", async () => {
   const safe = deferred<number>();
   const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => safe.promise }));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.some((e) => e.status === "PLANNING"));
   assert.ok(executor.cancel("t1"));
@@ -263,7 +263,7 @@ test("cancelar mientras Jev piensa: no abre nada", async () => {
 
 test("Jev no responde y la acción es del catálogo: se ejecuta igual y se avisa", async () => {
   const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => Promise.reject(new Error("HTTP 503")) }));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(adapter.opened.length, 1);
@@ -273,7 +273,7 @@ test("Jev no responde y la acción es del catálogo: se ejecuta igual y se avisa
 
 test("límite de tiempo: si Jev se cuelga, TIMEOUT sin abrir nada", async () => {
   const { executor, adapter, history } = setupWith(new ScriptedProvider({ yesNo: () => new Promise<number>(() => {}) }), { maxTaskMs: 40 });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "FAILED");
   assert.equal(events.at(-1)?.error?.code, "TIMEOUT");
@@ -283,7 +283,7 @@ test("límite de tiempo: si Jev se cuelga, TIMEOUT sin abrir nada", async () => 
 
 test("las pausas no consumen el límite de tiempo (cara tapada un rato)", async () => {
   const { executor } = setupWith(new ScriptedProvider(), { maxTaskMs: 80, stepDelayMs: 10 });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.some((e) => e.status === "RUNNING"));
   executor.pause("t1");
@@ -302,7 +302,7 @@ test("la foto de ventanas 'antes' termina antes de abrir (si no, la ventana nuev
     }
   }
   const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 100 }, new SlowSnapshot("win32"));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(events.at(-1)?.result?.verified, true);
@@ -425,7 +425,7 @@ test("sin lectura de ventanas (macOS/Linux) la URL no espera: termina como antes
   }
   const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 5_000 }, new NoWindows("darwin"));
   const t0 = Date.now();
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.ok(Date.now() - t0 < 1_000, "no espera el timeout de verificación");
@@ -466,4 +466,130 @@ test("multimedia: el dry-run en macOS falla igual que el real (no esconde el err
   await waitFor(() => events.at(-1)?.status === "FAILED");
   assert.equal(events.at(-1)?.error?.code, "OS_ERROR");
   assert.equal(adapter.pressedKeys.length, 0);
+});
+
+// ---------- Perfil configurable (data/desktop-profile.json) ----------
+
+import { buildCatalog, DEFAULT_PROFILE } from "../src/modules/desktop-execution/catalog.ts";
+import { loadDesktopProfile, parseDesktopProfile, PROFILE_FILE } from "../src/modules/desktop-execution/profile.ts";
+
+test("perfil: el del repo es válido; el tema de noticias sale de ahí y no del código", () => {
+  const { warnings } = parseDesktopProfile(JSON.parse(require_json(PROFILE_FILE)));
+  assert.deepEqual(warnings, []);
+  const ids = buildCatalog(loadDesktopProfile()).map((a) => a.id);
+  assert.ok(!ids.includes("racing"));
+  assert.equal(ids[0], "music");
+  assert.equal(buildCatalog(loadDesktopProfile()).find((a) => a.id === "news")?.label, "Noticias: Racing Club");
+  assert.equal(DEFAULT_PROFILE.news.topic, "noticias de hoy");
+});
+
+test("perfil: lo inválido cae al valor de demostración con aviso (rutas fuera de data/, '..', temas raros)", () => {
+  const { profile, warnings } = parseDesktopProfile({
+    photos: { enabled: "sí", root: "C:/Users" },
+    music: { root: "data/../secreto", playlist: "../x.m3u" },
+    news: { topic: "x' OR 1=1" },
+    launchers: { whatsapp: 1 },
+  });
+  assert.equal(profile.photos.root, DEFAULT_PROFILE.photos.root);
+  assert.equal(profile.photos.enabled, DEFAULT_PROFILE.photos.enabled);
+  assert.equal(profile.music.root, DEFAULT_PROFILE.music.root);
+  assert.equal(profile.music.playlist, DEFAULT_PROFILE.music.playlist);
+  assert.equal(profile.news.topic, DEFAULT_PROFILE.news.topic);
+  assert.equal(profile.launchers.whatsapp, true);
+  assert.equal(warnings.length, 6);
+});
+
+test("perfil: personaliza tema, carpetas y lanzadores sin tocar código", () => {
+  const { profile, warnings } = parseDesktopProfile({
+    photos: { enabled: true, root: "data/mis-fotos" },
+    news: { topic: "el clima en Córdoba" },
+    launchers: { whatsapp: false, calculator: false },
+  });
+  assert.deepEqual(warnings, []);
+  const catalog = buildCatalog(profile);
+  const ids = catalog.map((a) => a.id);
+  assert.ok(!ids.includes("whatsapp") && !ids.includes("calculator"));
+  const photos = catalog.find((a) => a.id === "photos");
+  assert.ok(photos && photos.op.kind === "pick_folder" && photos.op.root === "data/mis-fotos");
+  const news = catalog.find((a) => a.id === "news")!;
+  assert.equal(news.label, "Noticias: el clima en Córdoba");
+  assert.ok(news.op.kind === "open_url" && news.op.url.includes(encodeURIComponent("el clima en Córdoba")));
+  assert.doesNotThrow(() => buildOpenCommand(news.op, "win32"));
+});
+
+test("perfil: sin archivo usa el de demostración", () => {
+  assert.deepEqual(loadDesktopProfile(join(tmpdir(), "no-existe-perfil.json")), DEFAULT_PROFILE);
+});
+
+test("catálogo: las capacidades que la persona completa sola están marcadas", () => {
+  const completes = DESKTOP_CATALOG.filter((a) => a.completes).map((a) => a.id);
+  assert.ok(completes.includes("media-pause") && completes.includes("media-volume-down"));
+  assert.ok(!completes.includes("whatsapp") && !completes.includes("calculator"));
+});
+
+function require_json(file: string): string {
+  return readFileSync(file, "utf8");
+}
+
+// ---------- Música local de punta a punta (sin Spotify, sin clics) ----------
+
+test("música: reproduce la playlist del perfil, comprueba que suena y vuelve al comunicador", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 0 });
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.played, ["lista.m3u"]);
+  assert.deepEqual(adapter.focused, ["Hablar con los ojos"]);
+  assert.equal(events.at(-1)?.result?.verified, true);
+  assert.match(events.at(-1)?.result?.detail ?? "", /Sonando/);
+  assert.ok(events.some((e) => e.step?.operation === "Volver al comunicador"));
+});
+
+test("música: abrir el reproductor no es reproducir; si no suena, verified false", async () => {
+  class Silent extends DryRunDesktopAdapter {
+    override async mediaState() {
+      return { status: "Stopped", title: "" };
+    }
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyTimeoutMs: 30 }, new Silent("win32"));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, false);
+  assert.match(events.at(-1)?.result?.detail ?? "", /Stopped/);
+});
+
+test("música: pausar y reanudar se verifican por el cambio de estado, sin Jev", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => Promise.reject(new Error("no")) }), { countdownStepMs: 0 });
+  adapter.simulatedMedia = { status: "Playing", title: "x" };
+  executor.start(task("media-pause", "a"));
+  const a = collect(executor, "a");
+  await waitFor(() => a.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(a.at(-1)?.result, { verified: true, detail: "En pausa" });
+  executor.start(task("media-pause", "b"));
+  const b = collect(executor, "b");
+  await waitFor(() => b.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(b.at(-1)?.result, { verified: true, detail: "Sonando de nuevo" });
+});
+
+test("música: solo .m3u, .mp3 y .wav; un .bat o .exe no se abre ni desde el perfil ni desde el adaptador", async () => {
+  for (const ok of ["lista.m3u", "tema.mp3", "Tema 1.WAV"]) {
+    const { profile, warnings } = parseDesktopProfile({ music: { playlist: ok } });
+    assert.equal(profile.music.playlist, ok);
+    assert.deepEqual(warnings, []);
+    await new DryRunDesktopAdapter("win32").playMedia("data/demo-musica", ok);
+  }
+  for (const bad of ["x.bat", "x.exe", "x.mp3.lnk", "lista", ".mp3", "lista.m3u\n"]) {
+    const { profile, warnings } = parseDesktopProfile({ music: { playlist: bad } });
+    assert.equal(profile.music.playlist, DEFAULT_PROFILE.music.playlist, bad);
+    assert.equal(warnings.length, 1);
+    const adapter = new DryRunDesktopAdapter("win32");
+    await assert.rejects(() => adapter.playMedia("data/demo-musica", bad), /no permitido/);
+    assert.deepEqual(adapter.played, []);
+  }
+});
+
+test("música: el archivo del perfil no puede salir de su carpeta", async () => {
+  const adapter = new DryRunDesktopAdapter("win32");
+  await assert.rejects(() => adapter.playMedia("data/demo-musica", "../../.env"), /no permitido/);
 });

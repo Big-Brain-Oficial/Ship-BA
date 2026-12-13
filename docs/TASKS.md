@@ -82,7 +82,7 @@ Depende de: nadie. Entrega a: Integrante 4 (`ExecutionEvent` por SSE, opciones d
 | # | Prioridad | Tarea | Criterio de aceptación |
 | --- | --- | --- | --- |
 | C1 | P0 | Clave de TypeSafe y `DECISION_PROVIDER=jev` | `choose` y `yesNo` responden en la notebook; latencia anotada en el log |
-| C2 | P0 | Elegir el sistema operativo de la notebook que presenta y una tarea real | Con `DESKTOP_DRY_RUN=false`, "Poner música" abre Spotify Web en menos de 3 s después de la cuenta regresiva de 2 s, 5 de 5 veces |
+| C2 | P0 | Elegir el sistema operativo de la notebook que presenta y una tarea real | Con `DESKTOP_DRY_RUN=false`, "Poner música" hace sonar la música local en menos de 4 s después de la cuenta regresiva de 2 s, 5 de 5 veces |
 | C3 | P0 | Cancelar y pausar con la tarea real | ↑ antes de abrir no abre nada; tapar la cara pausa y el parpadeo largo reanuda |
 | C4 | P0 | Paso de verificación que funcione en ese sistema operativo | `result.verified` correcto para una app (Notas o Calculadora) |
 | C5 | P1 | `scripts/seed-history.ts` con historial de ejemplo para la demo | El panel muestra "usada N veces" y "suele usarla a esta hora" |
@@ -92,7 +92,7 @@ Depende de: nadie. Entrega a: Integrante 4 (`ExecutionEvent` por SSE, opciones d
 **Falta** (código en `main`; las pruebas en Windows son las que informó el Integrante 3 en `docs/JEV.md`)
 
 - [ ] **C1**: no hay clave de TypeSafe, todo corre con decisión **mock**. Con la clave: `npx tsx src/modules/desktop-execution/providers/jev-probe.ts 5` y anotar latencias en `docs/JEV.md`.
-- [ ] **C2**: "Poner música" abrió 5 de 5 en su Windows 11. Falta repetirlo en la notebook que presenta, con `DESKTOP_DRY_RUN=false` y Spotify con sesión iniciada.
+- [ ] **C2**: "Poner música" ahora reproduce `data/demo-musica/` (sin Spotify ni internet) y vuelve al comunicador. Probada en el Windows 11 del Integrante 3. Falta 5 de 5 en la notebook que presenta, con `DESKTOP_DRY_RUN=false`.
 - [ ] **C3**: pausa y cancelación verificadas en modo simulado. Hay cuenta regresiva de 2 s antes de abrir y ↑ en ese tiempo no abre nada. Falta probarlo con la tarea real.
 - [ ] **C4**: verificación por ventana o proceso hecha. Falta probarla en la notebook que presenta.
 - [ ] **C5**: crear `scripts/seed-history.ts` (no existe).

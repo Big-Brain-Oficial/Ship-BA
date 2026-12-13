@@ -3,7 +3,8 @@
 // Lista los modelos, hace las mismas preguntas que la demo y mide latencias. Copiar la salida a docs/JEV.md.
 
 import { existsSync } from "node:fs";
-import { DESKTOP_CATALOG } from "../catalog.ts";
+import { buildCatalog } from "../catalog.ts";
+import { loadDesktopProfile } from "../profile.ts";
 import { JevDecisionProvider } from "./jev-provider.ts";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -21,10 +22,10 @@ const jev = new JevDecisionProvider({
   timeoutMs: Number(process.env.JEV_TIMEOUT_MS) || 2500,
 });
 
-const criteria = Object.fromEntries(DESKTOP_CATALOG.map((a) => [a.id, a.goal]));
+const criteria = Object.fromEntries(buildCatalog(loadDesktopProfile()).map((a) => [a.id, a.goal]));
 const cases = [
   { goal: "quiero escuchar música", expect: "music" },
-  { goal: "ver qué pasó con Racing", expect: "racing" },
+  { goal: "ver qué pasó con Racing", expect: "news" },
   { goal: "anotar algo para no olvidarme", expect: "notes" },
 ];
 
@@ -51,7 +52,7 @@ for (let i = 0; i < rounds; i++) {
     if (i === 0) console.log(`choice "${c.goal}" → ${d.answer} (${d.confidence.toFixed(2)})`);
   }
   const p = await jev.yesNo(
-    { goal: "Abrir Spotify para escuchar música", operation: "Abrir https://open.spotify.com", allowlisted: true, platform: "win32" },
+    { goal: "Escuchar música", operation: "Reproducir la música de la carpeta del perfil", allowlisted: true, platform: "win32" },
     "La operación es local, acotada, reversible y coincide con el objetivo que la persona confirmó.",
   );
   yesNoMs.push(jev.lastLatencyMs);

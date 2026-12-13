@@ -34,6 +34,39 @@ export interface DesktopAdapter {
   openFolder(root: string, name?: string): Promise<void>;
   /** Tecla multimedia global (no cambia el foco). */
   pressMediaKey(key: MediaKey): Promise<void>;
+  /** Reproduce un archivo de `root` con el reproductor del sistema. */
+  playMedia(root: string, file: string): Promise<void>;
+  /** Qué está sonando según el sistema. null si no hay nada o no se puede saber. */
+  mediaState(): Promise<MediaState | null>;
+  /** Trae al frente la ventana cuyo título empieza con `title`. */
+  focusWindow(title: string): Promise<boolean>;
+}
+
+export interface MediaState {
+  status: "Playing" | "Paused" | "Stopped" | "Changing" | "Opened" | "Closed" | string;
+  title: string;
+}
+
+/** Título de la ventana del comunicador (index.html). Para volver a él después de abrir algo. */
+export const COMMUNICATOR_TITLE = "Hablar con los ojos";
+
+/** Lo único que se reproduce: audio y listas. Otra extensión (.bat, .exe, .lnk) se ejecutaría al abrirla. */
+export const MEDIA_FILE = /^[\w .-]+\.(m3u|mp3|wav)$/i;
+
+/** Ruta del archivo de audio, dentro de su carpeta y con extensión permitida. */
+export function resolveMedia(base: string, root: string, file: string): string {
+  if (!MEDIA_FILE.test(file)) throw new Error("Archivo no permitido: solo .m3u, .mp3 o .wav");
+  return resolveInside(base, root, file);
+}
+
+/** Parsea la salida del script de estado multimedia. */
+export function parseMediaState(stdout: string): MediaState | null {
+  const text = stdout.trim();
+  if (!text || text === "null") return null;
+  const d: unknown = JSON.parse(text);
+  if (typeof d !== "object" || d === null) return null;
+  const o = d as Record<string, unknown>;
+  return { status: String(o.status ?? ""), title: String(o.title ?? "") };
 }
 
 /** Códigos de tecla virtual de Windows. */
@@ -130,6 +163,23 @@ export function buildMediaKeyCommand(key: MediaKey, platform: NodeJS.Platform): 
   return { file: POWERSHELL, args: [...PS_FLAGS, PS_MEDIA], env: { SHIPBA_VK: String(vk) } };
 }
 
+// Estado de la sesión multimedia de Windows (lo que muestra el panel de volumen).
+const PS_MEDIA_STATE = [
+  "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
+  "Add-Type -AssemblyName System.Runtime.WindowsRuntime",
+  "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
+  "function Await($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $null = $task.Wait(3000); $task.Result }",
+  "$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]",
+  "$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])",
+  "$s = $mgr.GetCurrentSession()",
+  "if (-not $s) { 'null'; exit 0 }",
+  "$p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])",
+  "@{ status = $s.GetPlaybackInfo().PlaybackStatus.ToString(); title = $p.Title } | ConvertTo-Json -Compress",
+].join("\n");
+
+// Volver a una ventana por título (empieza con): WScript.Shell.AppActivate.
+const PS_FOCUS = "if ((New-Object -ComObject WScript.Shell).AppActivate($env:SHIPBA_TITLE)) { 'true' } else { 'false' }";
+
 const PS_WINDOWS = [
   "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
   "Add-Type -AssemblyName UIAutomationClient",
@@ -143,6 +193,7 @@ const PS_WINDOWS = [
 export function buildOpenCommand(op: DesktopOperation, platform: NodeJS.Platform, opts: OpenOptions = {}): CommandSpec {
   if (op.kind === "pick_folder") throw new Error("pick_folder se abre con openFolder, después de que Jev elige");
   if (op.kind === "media_key") throw new Error("media_key se ejecuta con pressMediaKey");
+  if (op.kind === "play_media") throw new Error("play_media se ejecuta con playMedia");
   const target = op.kind === "open_url" ? op.url : pick(op.app, platform);
   if (!target) throw new Error(`Sin aplicación definida para ${platform}`);
   if (op.kind === "open_url") {
@@ -271,7 +322,44 @@ export class NodeDesktopAdapter implements DesktopAdapter {
   async pressMediaKey(key: MediaKey): Promise<void> {
     await spawnUntilExit(buildMediaKeyCommand(key, this.platform), 8000);
   }
+
+  async playMedia(root: string, file: string): Promise<void> {
+    const path = resolveMedia(this.opts.filesRoot ?? REPO_ROOT, root, file);
+    await spawnUntilExit(buildOpenFolderCommand(path, this.platform), 8000);
+  }
+
+  async mediaState(): Promise<MediaState | null> {
+    if (this.platform !== "win32") return null;
+    try {
+      const { stdout } = await run(POWERSHELL, [...PS_FLAGS, PS_MEDIA_STATE], { windowsHide: true, timeout: 6000 });
+      return parseMediaState(stdout);
+    } catch {
+      return null;
+    }
+  }
+
+  async focusWindow(title: string): Promise<boolean> {
+    if (this.platform !== "win32") return false;
+    try {
+      const { stdout } = await run(POWERSHELL, [...PS_FLAGS, PS_FOCUS], {
+        windowsHide: true,
+        timeout: 5000,
+        env: { ...process.env, SHIPBA_TITLE: title },
+      });
+      return stdout.trim() === "true";
+    } catch {
+      return false;
+    }
+  }
 }
+
+const safeDecode = (u: string): string => {
+  try {
+    return decodeURIComponent(u.replace(/\+/g, " "));
+  } catch {
+    return u;
+  }
+};
 
 /** DESKTOP_DRY_RUN=true: registra lo que haría. Para tests y para probar sin abrir nada. */
 export class DryRunDesktopAdapter implements DesktopAdapter {
@@ -283,6 +371,10 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   readonly opened: DesktopOperation[] = [];
   readonly openedFolders: string[] = [];
   readonly pressedKeys: MediaKey[] = [];
+  readonly played: string[] = [];
+  readonly focused: string[] = [];
+  /** Estado multimedia simulado: suena al reproducir; la tecla de pausa lo alterna. */
+  simulatedMedia: MediaState | null = null;
   constructor(
     readonly platform: NodeJS.Platform = process.platform,
     private opts: OpenOptions = {},
@@ -291,7 +383,7 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   async open(op: DesktopOperation): Promise<void> {
     buildOpenCommand(op, this.platform); // mismas validaciones que el real
     this.opened.push(op);
-    console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : op.kind === "open_app" ? pick(op.app, this.platform) : op.kind === "pick_folder" ? op.root : op.key);
+    console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : op.kind === "open_app" ? pick(op.app, this.platform) : op.kind === "pick_folder" ? op.root : op.kind === "play_media" ? op.file : op.key);
   }
 
   async runningApps(): Promise<string[]> {
@@ -301,7 +393,8 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   /** Simula una ventana por cada URL abierta (el "título" es la URL) y por cada carpeta. */
   async windowTitles(): Promise<string[]> {
     return [
-      ...this.opened.flatMap((op) => (op.kind === "open_url" ? [op.url] : [])),
+      // Como Chrome: el título muestra el texto buscado, no la URL codificada.
+      ...this.opened.flatMap((op) => (op.kind === "open_url" ? [safeDecode(op.url)] : [])),
       ...this.openedFolders.map((f) => `${f} - Explorador de archivos`),
     ];
   }
@@ -311,9 +404,28 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
     return listSubfolders(this.opts.filesRoot ?? REPO_ROOT, root);
   }
 
+  async playMedia(root: string, file: string): Promise<void> {
+    const path = resolveMedia(this.opts.filesRoot ?? REPO_ROOT, root, file);
+    this.played.push(file);
+    this.simulatedMedia = { status: "Playing", title: file };
+    console.log("[desktop:dry-run] reproduciría", path);
+  }
+
+  async mediaState(): Promise<MediaState | null> {
+    return this.simulatedMedia;
+  }
+
+  async focusWindow(title: string): Promise<boolean> {
+    this.focused.push(title);
+    return true;
+  }
+
   async pressMediaKey(key: MediaKey): Promise<void> {
     buildMediaKeyCommand(key, this.platform); // mismas validaciones que el real
     this.pressedKeys.push(key);
+    if (key === "play_pause" && this.simulatedMedia) {
+      this.simulatedMedia = { ...this.simulatedMedia, status: this.simulatedMedia.status === "Playing" ? "Paused" : "Playing" };
+    }
     console.log("[desktop:dry-run] tecla multimedia", key);
   }
 

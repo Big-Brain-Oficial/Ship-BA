@@ -1,0 +1,6 @@
+{
+  "photos": { "enabled": false, "root": "data/demo-fotos" },
+  "music": { "root": "data/demo-musica", "playlist": "lista.m3u" },
+  "news": { "topic": "Racing Club" },
+  "launchers": { "whatsapp": true, "youtube": true, "notes": true, "calculator": true }
+}

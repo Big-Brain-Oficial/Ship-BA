@@ -11,9 +11,9 @@ const used = (actionId: string, hoursAgo: number, outcome: ActionHistoryEntry["o
   outcome,
 });
 
-test("sin historial manda la prioridad del catálogo", () => {
+test("sin historial manda la prioridad del catálogo: primero lo que la persona completa sola", () => {
   const r = rankActions(DESKTOP_CATALOG, [], NOW);
-  assert.equal(r[0]?.action.id, "whatsapp");
+  assert.equal(r[0]?.action.id, "music");
 });
 
 test("lo que se repite sube", () => {
@@ -24,16 +24,16 @@ test("lo que se repite sube", () => {
 });
 
 test("la hora del día cuenta: a las 20 sube lo que suele usar a las 20", () => {
-  const history = [used("racing", 24), used("racing", 48), used("music", 30), used("music", 54)];
+  const history = [used("news", 24), used("news", 48), used("music", 30), used("music", 54)];
   const r = rankActions(DESKTOP_CATALOG, history, NOW);
-  const racing = r.find((x) => x.action.id === "racing")!;
-  assert.ok(racing.reasons.includes("suele usarla a esta hora"));
-  assert.ok(r.findIndex((x) => x.action.id === "racing") < r.findIndex((x) => x.action.id === "music"));
+  const news = r.find((x) => x.action.id === "news")!;
+  assert.ok(news.reasons.includes("suele usarla a esta hora"));
+  assert.ok(r.findIndex((x) => x.action.id === "news") < r.findIndex((x) => x.action.id === "music"));
 });
 
 test("una acción que falló hace poco baja", () => {
-  const r = rankActions(DESKTOP_CATALOG, [used("whatsapp", 0.5, "FAILED")], NOW);
-  assert.notEqual(r[0]?.action.id, "whatsapp");
+  const r = rankActions(DESKTOP_CATALOG, [used("music", 0.5, "FAILED")], NOW);
+  assert.notEqual(r[0]?.action.id, "music");
 });
 
 test("Jev puede reordenar con su probabilidad", () => {

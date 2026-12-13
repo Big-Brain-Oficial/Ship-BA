@@ -10,7 +10,7 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 | 15–25 s | Juan frente a la cámara | "Juan no puede hablar. Jurado: háganle cualquier pregunta." |
 | 25–45 s | Pregunta del jurado → 2 opciones → Juan mira a un lado → parpadeo largo → la notebook responde | (silencio: que se escuche la respuesta) |
 | 45–55 s | Segunda pregunta; Juan mira arriba y pide otras | "Siempre puede pedir otras: la IA propone, Juan decide." |
-| 55–75 s | ← acciones → "Poner música" → parpadeo → se abre Spotify; se ve la decisión de Jev | "Y no solo habla: también hace. Jev verifica que la acción sea segura antes de ejecutarla." |
+| 55–75 s | ← acciones → "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música en la compu y la pantalla vuelve sola al comunicador; se ve la decisión de Jev | "Y no solo habla: también hace. Jev verifica que la acción sea segura antes de ejecutarla." |
 | 75–85 s | Mostrar la barra de ayuda rápida | "Las urgencias no dependen de internet ni de la IA." |
 | 85–90 s | Cierre | "Pasamos de deletrear a conversar, y de pedir a hacer." |
 
@@ -18,7 +18,8 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 
 - [ ] Notebook enchufada; Chrome actualizado; permisos de cámara y micrófono dados.
 - [ ] `.env` con claves reales; `npm run dev`; `/api/health` sin mocks (o los mocks que queden, asumidos).
-- [ ] `DESKTOP_DRY_RUN=false` y la tarea real probada 2 veces en esta notebook.
+- [ ] `DESKTOP_DRY_RUN=false` y "Poner música" probada 2 veces en esta notebook. No hace falta Spotify ni internet: suena `data/demo-musica/`.
+- [ ] Después del último ensayo: cerrar el reproductor (si algo ya suena, "Poner música" se da por verificada igual) y mover `data/action-history.jsonl` a otra carpeta. Si no, por 2 h el menú arranca con "Pausar o seguir" y "Poner música" no aparece primera.
 - [ ] Luz de frente a Juan (aro o lámpara); nada de ventana atrás.
 - [ ] Calibración hecha con Juan en la silla de la demo.
 - [ ] Micrófono apuntando al jurado; volumen de parlantes probado en el lugar.
