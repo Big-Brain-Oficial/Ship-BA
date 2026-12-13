@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { OptionCards } from "../src/components/OptionCards.tsx";
+import { ringTarget } from "../src/components/gesture-progress.ts";
+import { MergedGestureSource } from "../src/modules/core/merged-gestures.ts";
 import type { EyeTrackingEvent } from "../src/contracts/index.ts";
 import { initialState, reduce, type CoreState, type Effect, type ReducerContext } from "../src/modules/core/state-machine.ts";
 import { createGestureSource, KeyboardGestureSource } from "../src/modules/eye-tracking/index.ts";
@@ -325,7 +330,11 @@ test("UP con umbral 0.021 necesita 600 ms y el anillo se reinicia al ajustar en 
   source.setThresholds(thresholds);
   for (let t = 50; t <= 350; t += 50) f.frame(t, t);
   assert.deepEqual(progress.at(-1), ["UP", 0.5]);
+  assert.deepEqual(source.progress(390), { gesture: "UP", value: 0.5 });
+  assert.deepEqual(source.progress(500), { gesture: null, value: 0 });
   source.setThresholds({ ...thresholds, up: 0.05 });
+  assert.equal(source.getThresholds().up, 0.05);
+  assert.deepEqual(source.progress(390), { gesture: null, value: 0 });
   assert.deepEqual(progress.at(-1), [null, 0]);
   for (let t = 400; t <= 950; t += 50) f.frame(t, t);
   assert.deepEqual(events, []);
@@ -339,4 +348,85 @@ test("UP con umbral 0.021 necesita 600 ms y el anillo se reinicia al ajustar en 
   f.frame(1100, 1100);
   assert.equal(progress.length, count);
   source.stop();
+});
+
+test("el anillo de confirmación consume el progreso real de Core y se reinicia al perder la cara", async () => {
+  const f = fixture();
+  const camera = new MediaPipeGestureSource({}, f.capture);
+  const keyboard = {
+    kind: "keyboard" as const,
+    start: async () => {},
+    stop: () => {},
+    subscribe: () => () => {},
+  };
+  const core = new MergedGestureSource(camera, keyboard);
+  const option = { id: "yes", kind: "SPEAK", label: "Sí", payload: { text: "Sí" }, source: "frequent" } as const;
+  let confirmed = 0;
+  let now = 0;
+
+  function confirmationCard() {
+    const progress = core.progress!(now);
+    const ringSide = ringTarget(progress, "Confirming", "left");
+    return renderToStaticMarkup(createElement(OptionCards, {
+      options: [option], highlightedId: option.id, confirming: true, loading: false,
+      onPick: () => {}, progress, ringSide: ringSide === "up" ? null : ringSide,
+    }));
+  }
+
+  core.subscribe((event) => {
+    if (event.type !== "GESTURE") return;
+    assert.equal(event.gesture, "BLINK_LONG");
+    assert.deepEqual(core.progress!(now), { gesture: "BLINK_LONG", value: 1 });
+    assert.match(confirmationCard(), /g-BLINK_LONG done/);
+    confirmed++;
+  });
+  await core.start();
+
+  function frame(time: number) {
+    now = time;
+    f.frame(time, time / 1000);
+  }
+
+  f.showFace(1);
+  for (let t = 0; t <= 400; t += 25) frame(t);
+  assert.match(confirmationCard(), /g-BLINK_LONG/);
+  assert.doesNotMatch(confirmationCard(), /g-BLINK_LONG done/);
+  f.hideFace();
+  frame(425);
+  assert.deepEqual(core.progress!(now), { gesture: null, value: 0 });
+  assert.doesNotMatch(confirmationCard(), /g-BLINK_LONG/);
+
+  f.showFace(1);
+  for (let t = 450; t <= 1125; t += 25) frame(t);
+  assert.equal(confirmed, 0);
+  frame(1150);
+  assert.equal(confirmed, 1);
+  frame(1175);
+  assert.deepEqual(core.progress!(now), { gesture: null, value: 0 });
+  core.stop();
+});
+
+test("una calibración vieja con UP 0.021 arranca con el umbral de fábrica", async (t) => {
+  const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: () => JSON.stringify({ left: -0.35, right: 0.35, up: 0.021, blink: 0.5 }) },
+  });
+  t.after(() => {
+    if (storage) Object.defineProperty(globalThis, "localStorage", storage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  });
+
+  const f = fixture();
+  const camera = new MediaPipeGestureSource({}, f.capture);
+  const events: EyeTrackingEvent[] = [];
+  camera.subscribe((event) => events.push(event));
+  await camera.start();
+  assert.equal(camera.getThresholds().up, 0.4);
+
+  f.showFace(0, 0.08);
+  for (let now = 0; now <= 800; now += 40) f.frame(now, now / 1000);
+  assert.deepEqual(camera.progress(800), { gesture: null, value: 0 });
+  assert.deepEqual(events, []);
+  camera.stop();
 });
