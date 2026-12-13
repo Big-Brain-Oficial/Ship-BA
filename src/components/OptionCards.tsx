@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import type { IntentOption } from "../contracts/index.ts";
+import { useCardsEnter } from "./motion.ts";
 import { GestureProgress } from "./GestureProgress.tsx";
 import type { GestureProgressValue } from "./gesture-progress.ts";
 
@@ -20,9 +22,12 @@ const SIDES = ["left", "right"] as const;
  * la derecha pegada a la derecha. Clic = confirmación del cuidador.
  */
 export function OptionCards({ options, highlightedId, confirming, loading, onPick, progress, ringSide = null }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Entran cuando cambia la tanda visible (no al resaltar ni al confirmar).
+  useCardsEnter(ref, loading ? "loading" : options.map((o) => o.id).join("|"));
   if (loading) {
     return (
-      <div className="cards loading" aria-busy="true">
+      <div ref={ref} className="cards loading" aria-busy="true">
         {SIDES.map((side) => (
           <div key={side} className={`card side-${side} skeleton`}>
             <span className="label">Pensando…</span>
@@ -32,7 +37,7 @@ export function OptionCards({ options, highlightedId, confirming, loading, onPic
     );
   }
   return (
-    <div className={`cards ${confirming ? "confirming" : ""} ${highlightedId ? "has-active" : ""}`}>
+    <div ref={ref} className={`cards ${confirming ? "confirming" : ""} ${highlightedId ? "has-active" : ""}`}>
       {SIDES.map((side, i) => {
         const o = options[i];
         if (!o) return <div key={side} className={`card side-${side} empty`} />;

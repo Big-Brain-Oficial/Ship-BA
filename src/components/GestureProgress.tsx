@@ -1,5 +1,6 @@
 // Módulo D · Anillo que se llena mientras se sostiene la mirada (A5 lo alimenta).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRingMotion } from "./motion.ts";
 import type { GestureSource } from "../contracts/index.ts";
 import { NO_PROGRESS, parseProgressOverride, sameProgress, type GestureProgressValue } from "./gesture-progress.ts";
 
@@ -8,10 +9,12 @@ import { NO_PROGRESS, parseProgressOverride, sameProgress, type GestureProgressV
  * nunca afuera. pathLength=100 hace que el trazo valga lo mismo en cualquier tamaño.
  */
 export function GestureProgress({ gesture, value }: GestureProgressValue) {
-  if (!gesture || value <= 0) return null;
+  const ref = useRef<SVGSVGElement>(null);
   const v = Math.min(1, value);
+  useRingMotion(ref, gesture && value > 0 ? gesture : null, v >= 1);
+  if (!gesture || value <= 0) return null;
   return (
-    <svg className={`gesture-progress g-${gesture} ${v >= 1 ? "done" : ""}`} aria-hidden="true" preserveAspectRatio="none">
+    <svg ref={ref} className={`gesture-progress g-${gesture} ${v >= 1 ? "done" : ""}`} aria-hidden="true" preserveAspectRatio="none">
       <rect className="gp-track" pathLength={100} />
       <rect className="gp-fill" pathLength={100} strokeDasharray="100 100" strokeDashoffset={100 * (1 - v)} />
     </svg>
