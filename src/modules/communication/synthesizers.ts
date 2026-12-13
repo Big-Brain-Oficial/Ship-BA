@@ -2,64 +2,200 @@
 // P0: voz genérica del navegador (sin red). P2: voz clonada vía /api/speak (ElevenLabs).
 
 import type { SpeechSynthesizer } from "../../contracts/index.ts";
+import { speechGate, type SpeechGate } from "./speech-gate.ts";
+
+/** Lo que necesitamos de una voz del navegador (SpeechSynthesisVoice). */
+export interface VoiceLike {
+  name: string;
+  lang: string;
+  localService: boolean;
+}
+
+/** Para elegir una voz a mano en la notebook de la demo: localStorage.setItem(VOICE_STORAGE_KEY, "<nombre>"). */
+export const VOICE_STORAGE_KEY = "hco.voice";
+
+/**
+ * Ordena las voces en español: rioplatense primero, después latinoamericanas, después España.
+ * A igualdad, prefiere voces locales (andan sin internet, clave para las urgencias).
+ */
+export function pickVoice<T extends VoiceLike>(voices: readonly T[], preferredName?: string | null): T | null {
+  if (preferredName) {
+    const exact = voices.find((v) => v.name === preferredName);
+    if (exact) return exact;
+  }
+  const rank = (v: VoiceLike): number => {
+    const lang = v.lang.replace("_", "-").toLowerCase();
+    if (!lang.startsWith("es")) return -1;
+    let score = 1;
+    if (lang === "es-ar") score = 5;
+    else if (lang === "es-419" || lang === "es-uy") score = 4;
+    else if (lang === "es-us" || lang === "es-mx" || lang.startsWith("es-")) score = lang === "es-es" ? 2 : 3;
+    return score * 10 + (v.localService ? 1 : 0);
+  };
+  let best: T | null = null;
+  let bestRank = -1;
+  for (const v of voices) {
+    const r = rank(v);
+    if (r > bestRank) {
+      best = v;
+      bestRank = r;
+    }
+  }
+  return bestRank >= 0 ? best : null;
+}
+
+/** Voces en español disponibles, para elegir en la consola: listSpanishVoices(). */
+export function listSpanishVoices(): { name: string; lang: string; local: boolean }[] {
+  if (typeof speechSynthesis === "undefined") return [];
+  return speechSynthesis
+    .getVoices()
+    .filter((v) => v.lang.toLowerCase().startsWith("es"))
+    .map((v) => ({ name: v.name, lang: v.lang, local: v.localService }));
+}
+
+function storedVoiceName(): string | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(VOICE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Tope de espera por si Chrome nunca dispara onend (pasa con speechSynthesis). */
+export function speechTimeoutMs(text: string): number {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return 3000 + words * 700;
+}
 
 export class BrowserSpeechSynthesizer implements SpeechSynthesizer {
   readonly kind = "browser" as const;
+  private voice: SpeechSynthesisVoice | null = null;
+  private pending: (() => void) | null = null;
+
+  constructor(private gate: SpeechGate = speechGate) {
+    installAudioUnlock();
+    if (typeof speechSynthesis === "undefined") return;
+    // Chrome carga las voces de forma asíncrona: la primera llamada a getVoices() viene vacía.
+    this.loadVoice();
+    speechSynthesis.addEventListener?.("voiceschanged", () => this.loadVoice());
+  }
+
+  get voiceName(): string | null {
+    return this.voice?.name ?? null;
+  }
 
   speak(text: string, opts: { urgent?: boolean } = {}): Promise<void> {
+    if (typeof speechSynthesis === "undefined") return Promise.resolve();
+    this.cancel();
+    if (opts.urgent) beep();
+    if (!this.voice) this.loadVoice();
     return new Promise((resolve) => {
-      if (typeof speechSynthesis === "undefined") return resolve();
-      speechSynthesis.cancel();
-      if (opts.urgent) beep();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = "es-AR";
-      const voice =
-        speechSynthesis.getVoices().find((v) => v.lang === "es-AR") ??
-        speechSynthesis.getVoices().find((v) => v.lang.startsWith("es"));
-      if (voice) u.voice = voice;
+      u.lang = this.voice?.lang ?? "es-AR";
+      if (this.voice) u.voice = this.voice;
       u.rate = 1.05;
-      u.onend = () => resolve();
-      u.onerror = () => resolve();
+      this.gate.begin(text);
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.pending = null;
+        this.gate.end();
+        resolve();
+      };
+      const timer = setTimeout(finish, speechTimeoutMs(text));
+      this.pending = finish;
+      u.onend = finish;
+      u.onerror = finish;
+      // Chrome descarta utterances que el recolector de basura se lleva antes de terminar.
+      (globalThis as { __hcoUtterance?: SpeechSynthesisUtterance }).__hcoUtterance = u;
       speechSynthesis.speak(u);
     });
   }
 
   cancel(): void {
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+    this.pending?.();
+  }
+
+  private loadVoice(): void {
+    this.voice = pickVoice(speechSynthesis.getVoices(), storedVoiceName());
   }
 }
 
 /**
  * Voz clonada. Pide el audio al servidor y lo guarda en memoria (prefetch),
- * así al confirmar suena al instante. Si el servidor responde 501 o falla, usa la voz del navegador.
+ * así al confirmar suena al instante. Si el servidor responde 501 o falla, o si
+ * Chrome bloquea la reproducción, usa la voz del navegador.
  * Las urgencias SIEMPRE van por la voz local.
  */
 export class ClonedVoiceSynthesizer implements SpeechSynthesizer {
   readonly kind = "elevenlabs" as const;
+  private static readonly MAX_CACHE = 8;
   private cache = new Map<string, Promise<Blob | null>>();
   private audio: HTMLAudioElement | null = null;
-  private fallback = new BrowserSpeechSynthesizer();
+  private pending: (() => void) | null = null;
+  /** Sube con cada cancel(): si se canceló mientras se esperaba el audio, no se reproduce. */
+  private generation = 0;
+  private fallback: BrowserSpeechSynthesizer;
 
-  constructor(private apiBase = "") {}
+  constructor(
+    private apiBase = "",
+    private gate: SpeechGate = speechGate,
+  ) {
+    this.fallback = new BrowserSpeechSynthesizer(gate);
+  }
 
   prefetch(texts: string[]): void {
     for (const t of texts) if (!this.cache.has(t)) this.cache.set(t, this.fetchAudio(t));
+    // Se queda con lo más nuevo: las opciones de preguntas viejas ya no se van a decir.
+    while (this.cache.size > ClonedVoiceSynthesizer.MAX_CACHE) {
+      const oldest = this.cache.keys().next().value as string;
+      this.cache.delete(oldest);
+    }
   }
 
   async speak(text: string, opts: { urgent?: boolean } = {}): Promise<void> {
     if (opts.urgent) return this.fallback.speak(text, opts);
+    this.cancel();
+    const gen = this.generation;
     const blob = await (this.cache.get(text) ?? this.fetchAudio(text));
+    if (gen !== this.generation) return;
     if (!blob) return this.fallback.speak(text);
-    return new Promise((resolve) => {
-      this.audio = new Audio(URL.createObjectURL(blob));
-      this.audio.onended = () => resolve();
-      this.audio.onerror = () => resolve();
-      void this.audio.play();
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    this.audio = audio;
+    this.gate.begin(text);
+    const played = await new Promise<boolean>((resolve) => {
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.pending = null;
+        this.gate.end();
+        URL.revokeObjectURL(url);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(true), speechTimeoutMs(text) + 2000);
+      this.pending = () => finish(true);
+      audio.onended = () => finish(true);
+      audio.onerror = () => finish(false);
+      // Si Chrome bloquea el audio (no hubo clic antes), play() rechaza y nunca llega onended.
+      audio.play().catch((err: Error) => {
+        console.warn("[communication] no pude reproducir la voz clonada:", err.message);
+        finish(false);
+      });
     });
+    if (!played && gen === this.generation) return this.fallback.speak(text);
   }
 
   cancel(): void {
+    this.generation++;
     this.audio?.pause();
+    this.audio = null;
+    this.pending?.();
     this.fallback.cancel();
   }
 
@@ -77,10 +213,47 @@ export class ClonedVoiceSynthesizer implements SpeechSynthesizer {
   }
 }
 
+// ---------- Audio del navegador ----------
+
+let sharedCtx: AudioContext | null = null;
+let unlockInstalled = false;
+
+function audioContext(): AudioContext | null {
+  if (typeof AudioContext === "undefined") return null;
+  sharedCtx ??= new AudioContext();
+  return sharedCtx;
+}
+
+/**
+ * Chrome no deja sonar audio hasta que la persona hace un clic o toca una tecla, y los
+ * gestos con los ojos no cuentan. Con el primer clic o tecla (por ejemplo, el de empezar
+ * la calibración) se desbloquean el AudioContext y speechSynthesis.
+ */
+export function installAudioUnlock(): void {
+  if (unlockInstalled || typeof window === "undefined") return;
+  unlockInstalled = true;
+  // Para elegir voz en la notebook de la demo desde la consola: hcoVoices()
+  Object.assign(window, { hcoVoices: listSpanishVoices });
+  const unlock = () => {
+    void audioContext()?.resume();
+    if (typeof speechSynthesis !== "undefined") {
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      speechSynthesis.speak(u);
+    }
+    window.removeEventListener("pointerdown", unlock, true);
+    window.removeEventListener("keydown", unlock, true);
+  };
+  window.addEventListener("pointerdown", unlock, true);
+  window.addEventListener("keydown", unlock, true);
+}
+
 /** Aviso sonoro corto para la ayuda urgente (WebAudio, sin archivos). */
 export function beep(freq = 880, ms = 250): void {
   try {
-    const ctx = new AudioContext();
+    const ctx = audioContext();
+    if (!ctx) return;
+    void ctx.resume();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.frequency.value = freq;
