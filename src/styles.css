@@ -119,6 +119,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .app.demo .topbar { min-height: 72px; gap: 18px; }
 .app.demo .pill { font-size: 34px; padding: 12px 28px; border-width: 3px; }
 .app.demo .camera { width: 260px; }
+/* Diagnóstico y aviso de teclado son del equipo: no van al proyector. */
+.app.demo .camera-slot details, .app.demo .topbar > span:not(.pill) { display: none; }
 .app.demo .pulse { width: 140px; height: 140px; }
 .app.demo .partial { font-size: 52px; color: var(--text); }
 .app.demo .hint { font-size: 36px; padding: 18px 26px; border-width: 3px; border-style: solid; }
