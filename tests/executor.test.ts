@@ -9,7 +9,10 @@ import { InMemoryHistoryStore } from "../src/modules/desktop-execution/executor/
 import { waitFor } from "./helpers.ts";
 import type { ExecutorDeps } from "../src/modules/desktop-execution/executor/executor.ts";
 import type { ChoiceDecision, DecisionProvider } from "../src/modules/desktop-execution/providers/decision-provider.ts";
-import { buildOpenCommand, parseWindowTitles } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
+import { buildOpenCommand, buildOpenFolderCommand, parseWindowTitles, resolveInside } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 function setup(opts: { confidence?: number; safe?: number; enabled?: boolean; stepDelayMs?: number } = {}) {
   const adapter = new DryRunDesktopAdapter("darwin");
@@ -286,4 +289,110 @@ test("la foto de ventanas 'antes' termina antes de abrir (si no, la ventana nuev
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(events.at(-1)?.result?.verified, true);
+});
+
+// ---------- Capa 1: "Ver fotos" (observar → Jev elige → validar → abrir → verificar) ----------
+
+function albumsRoot(names = ["bariloche-2023", "mar-del-plata-2024", "cumple-de-laura"]): string {
+  const base = mkdtempSync(join(tmpdir(), "albums-"));
+  for (const n of names) mkdirSync(join(base, "data", "demo-fotos", n), { recursive: true });
+  return base;
+}
+const photosTask = (goal: string) => ({ taskId: "p1", intentId: "i1", actionId: "photos", goal, requestedAt: Date.now() });
+const pickAlbum = (answer: string, confidence = 0.92) => () => Promise.resolve({ answer, confidence, probabilities: {} });
+
+test("fotos: Jev elige el álbum entre los observados, se abre y se verifica por la ventana", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  let seenCriteria: string[] = [];
+  const provider = new ScriptedProvider({ choose: pickAlbum("mar-del-plata-2024") });
+  const origChoose = provider.choose.bind(provider);
+  provider.choose = (...args: unknown[]) => {
+    seenCriteria = Object.keys(args[2] as Record<string, string>);
+    return origChoose();
+  };
+  const { executor, history } = setupWith(provider, {}, adapter);
+  executor.start(photosTask("Ver las fotos del viaje a Mar del Plata"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(seenCriteria, ["bariloche-2023", "cumple-de-laura", "mar-del-plata-2024"]);
+  assert.deepEqual(adapter.openedFolders, ["mar-del-plata-2024"]);
+  const decisions = events.filter((e) => e.decision).map((e) => e.decision!.question);
+  assert.equal(decisions.length, 2, "álbum + seguridad");
+  assert.ok(events.some((e) => e.decision?.answer === "mar del plata 2024"));
+  assert.equal(events.at(-1)?.result?.verified, true);
+  assert.equal(history.entries[0]?.actionId, "photos");
+});
+
+test("fotos: si Jev responde algo que no está entre los álbumes, NOT_ALLOWED sin abrir", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const { executor } = setupWith(new ScriptedProvider({ choose: pickAlbum("../../Windows") }), {}, adapter);
+  executor.start(photosTask("fotos"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "NOT_ALLOWED");
+  assert.equal(adapter.openedFolders.length, 0);
+});
+
+test("fotos: con poca confianza no adivina: abre la carpeta con todos los álbumes", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const { executor } = setupWith(new ScriptedProvider({ choose: pickAlbum("bariloche-2023", 0.4) }), {}, adapter);
+  executor.start(photosTask("Ver las fotos de un viaje o de la familia"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.openedFolders, ["demo-fotos"]);
+  assert.ok(events.some((e) => e.message.includes("No estoy seguro")));
+  assert.equal(events.at(-1)?.result?.verified, true);
+});
+
+test("fotos: si Jev no responde, falla con PROVIDER_ERROR (no hay a quién preguntarle qué álbum)", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const { executor } = setupWith(new ScriptedProvider({ choose: () => Promise.reject(new Error("HTTP 503")) }), {}, adapter);
+  executor.start(photosTask("fotos de Bariloche"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "PROVIDER_ERROR");
+  assert.equal(adapter.openedFolders.length, 0);
+});
+
+test("fotos: si Jev eligió el álbum y después no responde la seguridad, falla", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const provider = new ScriptedProvider({ choose: pickAlbum("bariloche-2023"), yesNo: () => Promise.reject(new Error("HTTP 503")) });
+  const { executor } = setupWith(provider, {}, adapter);
+  executor.start(photosTask("fotos de Bariloche"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "PROVIDER_ERROR");
+  assert.equal(adapter.openedFolders.length, 0);
+});
+
+test("fotos: sin álbumes falla claro", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot([]) });
+  const { executor } = setupWith(new ScriptedProvider({ choose: pickAlbum("x") }), {}, adapter);
+  executor.start(photosTask("fotos"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "OS_ERROR");
+});
+
+test("resolveInside: solo deja rutas dentro de la carpeta permitida", () => {
+  const base = albumsRoot();
+  assert.ok(resolveInside(base, "data/demo-fotos", "bariloche-2023").endsWith("bariloche-2023"));
+  assert.throws(() => resolveInside(base, "data/demo-fotos", ".."), /no permitido/);
+  assert.throws(() => resolveInside(base, "data/demo-fotos", "a/b"), /no permitido/);
+  assert.throws(() => resolveInside(base, "data/demo-fotos", "..\\x"), /no permitido/);
+  assert.throws(() => resolveInside(base, "../afuera"), /fuera/);
+  assert.throws(() => resolveInside(base, "C:/Windows"), /relativa|fuera/);
+});
+
+test("win32: abrir carpeta pasa la ruta por variable de entorno", () => {
+  const cmd = buildOpenFolderCommand("C:\\repo\\data\\demo-fotos\\mar del plata", "win32");
+  assert.equal(cmd.file, "powershell.exe");
+  assert.equal(cmd.env?.SHIPBA_KIND, "path");
+  assert.equal(cmd.env?.SHIPBA_TARGET, "C:\\repo\\data\\demo-fotos\\mar del plata");
+  assert.ok(cmd.args.every((a) => !a.includes("mar del plata")));
+});
+
+test("el repo trae los álbumes de demo que usa el catálogo", async () => {
+  const folders = await new DryRunDesktopAdapter("win32").listFolders("data/demo-fotos");
+  assert.ok(folders.includes("mar-del-plata-2024") && folders.includes("bariloche-2023"));
 });

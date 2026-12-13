@@ -44,6 +44,20 @@ En el servidor cada llamada también queda en el log: `[jev] choice 142 ms`.
 - La verificación de apps es por **presencia** del proceso: si el Bloc de notas ya estaba abierto, da `verified: true` igual.
 - El tiempo reportado es hasta **detectar** la ventana. Cada lectura de ventanas tarda ~0,9 s (PowerShell + UI Automation), así que la apertura real es antes.
 
+## Tarea "Ver fotos": donde Jev decide de verdad
+
+`actionId: "photos"` sigue el ciclo **observar → Jev elige → validar → abrir → verificar**:
+
+1. Lista las subcarpetas de `data/demo-fotos/` (solo lectura, dentro del repo, sin `..` ni rutas absolutas).
+2. Jev `choice` con esas carpetas como criterios y el `goal` de la tarea como estado.
+3. La respuesta tiene que estar entre lo observado (si no, `NOT_ALLOWED`). Con confianza baja no adivina: abre la carpeta con todos los álbumes.
+4. Filtro de seguridad `noul`. Si Jev no responde, falla (`PROVIDER_ERROR`): sin Jev no hay quién elija.
+5. Abre la carpeta en el Explorador y verifica que aparezca una ventana con ese nombre.
+
+Probado en Windows 11 (proveedor mock): "Ver las fotos del viaje a Mar del Plata" → `mar-del-plata-2024`, ventana a los 2,1 s; "Mostrame el cumple de Laura" → `cumple-de-laura`, 2,0 s.
+
+**El `goal` es la clave de la integración:** desde el menú "← acciones" llega el genérico ("Ver las fotos de un viaje o de la familia") y Jev, sin pistas, abre todos los álbumes. Si el LLM (Integrante 2) propone una opción `DESKTOP_ACTION` con `actionId: "photos"` y `goal: "Ver las fotos del viaje a Mar del Plata"`, Jev abre ese álbum. No hace falta cambiar contratos.
+
 ## Ejecutor (C3)
 
 - Checkpoint de pausa y cancelación **después de cada consulta a Jev**: ↑ mientras Jev piensa no abre nada.

@@ -5,7 +5,7 @@
 
 import type { DesktopTask, ExecutionErrorCode, ExecutionEvent, ExecutionStatus } from "../../../contracts/index.ts";
 import { TERMINAL_STATUSES } from "../../../contracts/index.ts";
-import { describeOperation, type DesktopAction } from "../catalog.ts";
+import { describeOperation, type DesktopAction, type DesktopOperation } from "../catalog.ts";
 import type { DecisionProvider } from "../providers/decision-provider.ts";
 import type { DesktopAdapter } from "../adapters/desktop-adapter.ts";
 import type { HistoryStore } from "./history-store.ts";
@@ -55,6 +55,18 @@ interface TaskRecord {
 }
 
 type StepResult = { verified: boolean; detail?: string };
+
+/** Qué se abre y cómo se verifica, ya decidido. */
+interface OpenPlan {
+  operation: string;
+  open: () => Promise<void>;
+  /** Texto que tiene que aparecer en el título de una ventana nueva. */
+  verifyWord?: string;
+  /** Carpetas: si el explorador reusa una ventana ya abierta, igual cuenta como verificada. */
+  acceptExisting?: boolean;
+  /** true si Jev decidió el destino: entonces sin Jev no se sigue. */
+  decidedByProvider: boolean;
+}
 
 export class TaskExecutor {
   private tasks = new Map<string, TaskRecord>();
@@ -147,12 +159,15 @@ export class TaskExecutor {
       if (!action) throw new TaskFailure("NOT_ALLOWED", "La acción no está en el catálogo permitido");
       const act = action;
 
+      // 2. Planear qué se abre. En "pick_folder": observar → Jev elige → validar contra lo observado.
+      const plan = act.op.kind === "pick_folder" ? await this.planFolder(rec, act.op) : this.planDirect(act);
+      const operation = plan.operation;
+
       // Foto de las ventanas antes de abrir: arranca en paralelo con Jev y se espera antes de abrir
       // (si terminara después, contaría la ventana nueva y la verificación fallaría).
-      const windowsBeforeP = act.verifyWindow ? d.adapter.windowTitles().catch(() => [] as string[]) : Promise.resolve([] as string[]);
+      const windowsBeforeP = plan.verifyWord ? d.adapter.windowTitles().catch(() => [] as string[]) : Promise.resolve([] as string[]);
 
-      // 2. Filtro de seguridad: el catálogo es la regla; Jev es una segunda opinión.
-      const operation = describeOperation(act);
+      // 3. Filtro de seguridad: el catálogo es la regla; Jev es una segunda opinión.
       const safetyQ = "La operación es local, acotada, reversible y coincide con el objetivo que la persona confirmó.";
       let pSafe: number | null = null;
       try {
@@ -161,8 +176,8 @@ export class TaskExecutor {
         );
       } catch (err) {
         // Si Jev no responde y la acción vino del catálogo, sigue: el catálogo es la regla dura.
-        // Si Jev eligió la acción, no se adivina: falla.
-        if (chosenByProvider || !(err instanceof TaskFailure) || err.code !== "PROVIDER_ERROR") throw err;
+        // Si Jev eligió la acción o el destino, no se adivina: falla.
+        if (chosenByProvider || plan.decidedByProvider || !(err instanceof TaskFailure) || err.code !== "PROVIDER_ERROR") throw err;
       }
       await this.checkpoint(rec);
       if (pSafe === null) {
@@ -177,11 +192,11 @@ export class TaskExecutor {
         if (pSafe < d.minConfidence) throw new TaskFailure("UNSAFE", "La verificación de seguridad no aprobó la acción");
       }
 
-      // 3. Ejecutar con puntos de control (pausa / cancelación / tiempo).
+      // 4. Ejecutar con puntos de control (pausa / cancelación / tiempo).
       const windowsBefore = await this.withDeadline(rec, windowsBeforeP);
       const steps: { operation: string; run: () => Promise<StepResult | void> }[] = [
-        { operation, run: () => d.adapter.open(act.op) },
-        { operation: "Verificar que quedó abierta", run: async () => this.verify(rec, act, windowsBefore) },
+        { operation, run: plan.open },
+        { operation: "Verificar que quedó abierta", run: async () => this.verify(rec, act, plan, windowsBefore) },
       ];
       const maxSteps = d.maxSteps ?? EXECUTOR_DEFAULTS.maxSteps;
       if (steps.length > maxSteps) throw new TaskFailure("NOT_ALLOWED", "La tarea supera el límite de pasos");
@@ -219,11 +234,60 @@ export class TaskExecutor {
     }
   }
 
-  /** Verifica el resultado observable: ventana nueva (URLs) o proceso abierto (apps). */
-  private async verify(rec: TaskRecord, action: DesktopAction, before: string[]): Promise<StepResult> {
+  private planDirect(act: DesktopAction): OpenPlan {
+    return { operation: describeOperation(act), open: () => this.deps.adapter.open(act.op), verifyWord: act.verifyWindow, decidedByProvider: false };
+  }
+
+  /** Observa los álbumes, le pregunta a Jev cuál y valida la respuesta contra lo observado. */
+  private async planFolder(rec: TaskRecord, op: Extract<DesktopOperation, { kind: "pick_folder" }>): Promise<OpenPlan> {
     const d = this.deps;
-    if (action.verifyWindow) {
-      const word = action.verifyWindow;
+    this.emit(rec, { status: "PLANNING", message: "Mirando qué álbumes hay", progress: 0.15 });
+    let folders: string[];
+    try {
+      folders = await this.withDeadline(rec, d.adapter.listFolders(op.root));
+    } catch (err) {
+      if (err instanceof TaskFailure) throw err;
+      throw new TaskFailure("OS_ERROR", `No pude leer los álbumes: ${(err as Error).message}`);
+    }
+    await this.checkpoint(rec);
+    if (!folders.length) throw new TaskFailure("OS_ERROR", "No hay álbumes para mostrar");
+
+    const criteria = Object.fromEntries(folders.map((f) => [f, humanize(f)]));
+    const decision = await this.ask(rec, () => d.provider.choose({ goal: rec.task.goal }, op.question, criteria));
+    await this.checkpoint(rec);
+    this.emit(rec, {
+      status: "PLANNING",
+      message: `Álbum elegido: ${humanize(decision.answer)}`,
+      progress: 0.25,
+      decision: { provider: d.provider.kind, question: op.question, answer: humanize(decision.answer), confidence: decision.confidence },
+    });
+    if (!folders.includes(decision.answer)) throw new TaskFailure("NOT_ALLOWED", "Jev eligió algo que no está entre los álbumes");
+
+    const rootName = op.root.split("/").filter(Boolean).at(-1) ?? op.root;
+    if (decision.confidence < d.minConfidence) {
+      // No adivina un álbum: abre la carpeta con todos para que la persona vea las opciones.
+      return {
+        operation: "No estoy seguro de cuál: abro todos los álbumes",
+        open: () => d.adapter.openFolder(op.root),
+        verifyWord: rootName,
+        acceptExisting: true,
+        decidedByProvider: true,
+      };
+    }
+    return {
+      operation: `Abrir el álbum ${humanize(decision.answer)}`,
+      open: () => d.adapter.openFolder(op.root, decision.answer),
+      verifyWord: decision.answer,
+      acceptExisting: true,
+      decidedByProvider: true,
+    };
+  }
+
+  /** Verifica el resultado observable: ventana nueva (URLs, carpetas) o proceso abierto (apps). */
+  private async verify(rec: TaskRecord, action: DesktopAction, plan: OpenPlan, before: string[]): Promise<StepResult> {
+    const d = this.deps;
+    if (plan.verifyWord) {
+      const word = plan.verifyWord;
       const initial = countMatches(before, word);
       const limit = Date.now() + (d.verifyTimeoutMs ?? EXECUTOR_DEFAULTS.verifyTimeoutMs);
       for (;;) {
@@ -232,6 +296,9 @@ export class TaskExecutor {
           return { verified: true, detail: `Ventana de ${word} abierta a los ${seconds(Date.now() - rec.startedAt)} s` };
         }
         if (Date.now() >= limit) {
+          if (plan.acceptExisting && initial > 0 && countMatches(titles, word) > 0) {
+            return { verified: true, detail: `La ventana de ${word} ya estaba abierta` };
+          }
           return {
             verified: false,
             detail: titles.length ? `No apareció una ventana nueva de ${word}` : "No se pudieron leer las ventanas en este sistema",
@@ -296,6 +363,8 @@ export class TaskExecutor {
 }
 
 const timeoutFailure = (): TaskFailure => new TaskFailure("TIMEOUT", "Tardó demasiado: la frené para que no quede colgada");
+
+const humanize = (name: string): string => name.replace(/[-_]+/g, " ").trim();
 
 export function countMatches(titles: readonly string[], word: string): number {
   const w = word.toLowerCase();

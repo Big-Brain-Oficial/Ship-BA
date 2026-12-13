@@ -4,7 +4,11 @@
 
 export type OsMap = Partial<Record<"darwin" | "win32" | "linux", string>>;
 
-export type DesktopOperation = { kind: "open_url"; url: string } | { kind: "open_app"; app: OsMap };
+export type DesktopOperation =
+  | { kind: "open_url"; url: string }
+  | { kind: "open_app"; app: OsMap }
+  /** Observar las subcarpetas de `root` (relativa al repo), que Jev elija una según el objetivo y abrirla. */
+  | { kind: "pick_folder"; root: string; question: string };
 
 export interface DesktopAction {
   id: string;
@@ -55,6 +59,13 @@ export const DESKTOP_CATALOG: readonly DesktopAction[] = [
     priority: 0.5,
   },
   {
+    id: "photos",
+    label: "Ver fotos",
+    goal: "Ver las fotos de un viaje o de la familia",
+    op: { kind: "pick_folder", root: "data/demo-fotos", question: "¿Qué álbum de fotos quiere ver la persona?" },
+    priority: 0.6,
+  },
+  {
     id: "notes",
     label: "Escribir una nota",
     goal: "Abrir la aplicación de notas para escribir",
@@ -77,5 +88,7 @@ export function findAction(id: string): DesktopAction | undefined {
 }
 
 export function describeOperation(a: DesktopAction): string {
-  return a.op.kind === "open_url" ? `Abrir ${a.op.url}` : `Abrir la aplicación ${a.label.replace(/^Abrir (la )?/i, "")}`;
+  if (a.op.kind === "open_url") return `Abrir ${a.op.url}`;
+  if (a.op.kind === "pick_folder") return "Elegir un álbum de fotos y abrirlo";
+  return `Abrir la aplicación ${a.label.replace(/^Abrir (la )?/i, "")}`;
 }

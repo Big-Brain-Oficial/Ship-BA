@@ -5,10 +5,16 @@
 // Sistema operativo de la demo: Windows (ThinkPad). macOS y Linux quedan como "debería andar".
 
 import { execFile, spawn } from "node:child_process";
+import { readdir } from "node:fs/promises";
+import { isAbsolute, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { DesktopOperation, OsMap } from "../catalog.ts";
 
 const run = promisify(execFile);
+
+/** Raíz del repo, resuelta desde este archivo (no depende del cwd: ThinkPad.mjs puede correr desde otra carpeta). */
+export const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 export interface DesktopAdapter {
   readonly platform: NodeJS.Platform;
@@ -18,6 +24,10 @@ export interface DesktopAdapter {
   runningApps(): Promise<string[]>;
   /** Títulos de las ventanas de primer nivel. [] si no se puede saber. */
   windowTitles(): Promise<string[]>;
+  /** Subcarpetas de `root` (relativa a la base de archivos). Solo lectura. */
+  listFolders(root: string): Promise<string[]>;
+  /** Abre la subcarpeta `name` de `root` en el explorador del sistema. */
+  openFolder(root: string, name?: string): Promise<void>;
 }
 
 export interface CommandSpec {
@@ -32,6 +42,44 @@ export interface CommandSpec {
 export interface OpenOptions {
   /** Navegador para abrir URLs en ventana nueva (Windows). Si falla, se usa el predeterminado. */
   browser?: string;
+  /** Base absoluta para las carpetas del catálogo. Default: raíz del repo. */
+  filesRoot?: string;
+}
+
+const SAFE_NAME = /^[\w .-]+$/;
+
+/**
+ * Resuelve `root` (y opcionalmente `name`) dentro de `base`. Rechaza rutas absolutas, "..",
+ * nombres con caracteres raros y todo lo que termine fuera de la base. Pura.
+ */
+export function resolveInside(base: string, root: string, name?: string): string {
+  if (isAbsolute(root)) throw new Error("La carpeta del catálogo tiene que ser relativa");
+  if (name !== undefined && (!SAFE_NAME.test(name) || name === "." || name === "..")) throw new Error("Nombre de carpeta no permitido");
+  const rootAbs = resolve(base, root);
+  const target = name === undefined ? rootAbs : resolve(rootAbs, name);
+  for (const [outer, inner] of [[base, rootAbs], [rootAbs, target]] as const) {
+    const rel = relative(outer, inner);
+    if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("Ruta fuera de la carpeta permitida");
+  }
+  return target;
+}
+
+/** Comando para abrir una carpeta ya validada. Pura. */
+export function buildOpenFolderCommand(absPath: string, platform: NodeJS.Platform): CommandSpec {
+  if (/["`]/.test(absPath)) throw new Error("Ruta con caracteres no permitidos");
+  switch (platform) {
+    case "darwin":
+      return { file: "open", args: [absPath] };
+    case "win32":
+      return { file: POWERSHELL, args: [...PS_FLAGS, PS_OPEN], env: { SHIPBA_KIND: "path", SHIPBA_TARGET: absPath, SHIPBA_BROWSER: "" } };
+    default:
+      return { file: "xdg-open", args: [absPath], timeoutIsSuccess: true };
+  }
+}
+
+async function listSubfolders(base: string, root: string): Promise<string[]> {
+  const entries = await readdir(resolveInside(base, root), { withFileTypes: true });
+  return entries.filter((e) => e.isDirectory() && SAFE_NAME.test(e.name)).map((e) => e.name).sort();
 }
 
 const pick = (m: OsMap, p: NodeJS.Platform): string | undefined => m[p as keyof OsMap];
@@ -59,6 +107,7 @@ const PS_WINDOWS = [
 
 /** Valida la operación y arma el comando. Pura: se testea sin abrir nada. */
 export function buildOpenCommand(op: DesktopOperation, platform: NodeJS.Platform, opts: OpenOptions = {}): CommandSpec {
+  if (op.kind === "pick_folder") throw new Error("pick_folder se abre con openFolder, después de que Jev elige");
   const target = op.kind === "open_url" ? op.url : pick(op.app, platform);
   if (!target) throw new Error(`Sin aplicación definida para ${platform}`);
   if (op.kind === "open_url") {
@@ -168,26 +217,53 @@ export class NodeDesktopAdapter implements DesktopAdapter {
       return [];
     }
   }
+
+  listFolders(root: string): Promise<string[]> {
+    return listSubfolders(this.opts.filesRoot ?? REPO_ROOT, root);
+  }
+
+  async openFolder(root: string, name?: string): Promise<void> {
+    const path = resolveInside(this.opts.filesRoot ?? REPO_ROOT, root, name);
+    await spawnUntilExit(buildOpenFolderCommand(path, this.platform), 8000);
+  }
 }
 
 /** DESKTOP_DRY_RUN=true: registra lo que haría. Para tests y para probar sin abrir nada. */
 export class DryRunDesktopAdapter implements DesktopAdapter {
   readonly dryRun = true;
   readonly opened: DesktopOperation[] = [];
-  constructor(readonly platform: NodeJS.Platform = process.platform) {}
+  readonly openedFolders: string[] = [];
+  constructor(
+    readonly platform: NodeJS.Platform = process.platform,
+    private opts: OpenOptions = {},
+  ) {}
 
   async open(op: DesktopOperation): Promise<void> {
     buildOpenCommand(op, this.platform); // mismas validaciones que el real
     this.opened.push(op);
-    console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : pick(op.app, this.platform));
+    console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : op.kind === "open_app" ? pick(op.app, this.platform) : op.root);
   }
 
   async runningApps(): Promise<string[]> {
     return this.opened.flatMap((op) => (op.kind === "open_app" ? Object.values(op.app) : []));
   }
 
-  /** Simula una ventana por cada URL abierta (el "título" es la URL). */
+  /** Simula una ventana por cada URL abierta (el "título" es la URL) y por cada carpeta. */
   async windowTitles(): Promise<string[]> {
-    return this.opened.flatMap((op) => (op.kind === "open_url" ? [op.url] : []));
+    return [
+      ...this.opened.flatMap((op) => (op.kind === "open_url" ? [op.url] : [])),
+      ...this.openedFolders.map((f) => `${f} - Explorador de archivos`),
+    ];
+  }
+
+  /** Listar es solo lectura: también en dry-run se mira la carpeta real. */
+  listFolders(root: string): Promise<string[]> {
+    return listSubfolders(this.opts.filesRoot ?? REPO_ROOT, root);
+  }
+
+  async openFolder(root: string, name?: string): Promise<void> {
+    const path = resolveInside(this.opts.filesRoot ?? REPO_ROOT, root, name);
+    this.openedFolders.push(name ?? root.split("/").filter(Boolean).at(-1) ?? root);
+    console.log("[desktop:dry-run] abriría la carpeta", path);
   }
 }
