@@ -104,19 +104,35 @@ test("perder la cara cancela de inmediato el cierre en curso", () => {
   assert.equal(d.update(closed, 1460)?.gesture, "BLINK_LONG");
 });
 
-test("dos cuadros de ojos cerrados separados por 720 ms no confirman", () => {
+test("ojos cerrados en 0 y 720 ms sin cuadros intermedios no emiten BLINK_LONG", () => {
   const d = new GestureDetector();
   assert.equal(d.update(closed, 0), null);
   assert.equal(d.update(closed, 720), null);
 });
 
-test("se tolera un intervalo de 60 ms, pero uno de 61 ms reinicia la mirada", () => {
-  for (const gap of [60, 61]) {
+test("un hueco de 140 ms no reinicia el gesto; uno de 200 ms sí", () => {
+  for (const [gap, expected] of [[140, "LEFT"], [200, null]] as const) {
     const d = new GestureDetector();
-    for (let now = 0; now <= 520; now += 40) assert.equal(d.update(left, now), null);
-    assert.equal(d.update(left, 520 + gap), null);
-    assert.equal(d.update(left, 600)?.gesture ?? null, gap === 60 ? "LEFT" : null);
+    for (let now = 0; now <= 480; now += 40) assert.equal(d.update(left, now), null);
+    // Cuadro después del hueco: con 140 ms ya pasaron 620 ms sostenidos y se emite.
+    assert.equal(d.update(left, 480 + gap)?.gesture ?? null, expected, `hueco de ${gap} ms`);
   }
+});
+
+test("el límite es 150 ms exactos: 151 ms reinicia la mirada", () => {
+  for (const gap of [150, 151]) {
+    const d = new GestureDetector();
+    for (let now = 0; now <= 480; now += 40) assert.equal(d.update(left, now), null);
+    assert.equal(d.update(left, 480 + gap)?.gesture ?? null, gap === 150 ? "LEFT" : null);
+  }
+});
+
+test("un hueco de 200 ms reinicia la cuenta: el gesto sale 600 ms después del hueco", () => {
+  const d = new GestureDetector();
+  for (let now = 0; now <= 400; now += 40) assert.equal(d.update(left, now), null);
+  const out: number[] = [];
+  for (let now = 600; now <= 1400; now += 40) if (d.update(left, now)) out.push(now);
+  assert.deepEqual(out, [1200]);
 });
 
 test("cambiar los umbrales invalida la evidencia acumulada", () => {

@@ -13,7 +13,7 @@ export interface GestureProgress {
 }
 
 const NO_PROGRESS: Readonly<GestureProgress> = Object.freeze({ gesture: null, value: 0 });
-const PROGRESS_EXPIRY_MS = 100;
+const PROGRESS_EXPIRY_MS = 150; // igual que MAX_FRAME_GAP_MS: el anillo no se apaga en una caída de fps
 
 type Blend = Record<string, number>;
 type Landmarker = Pick<import("@mediapipe/tasks-vision").FaceLandmarker, "detectForVideo" | "close">;
