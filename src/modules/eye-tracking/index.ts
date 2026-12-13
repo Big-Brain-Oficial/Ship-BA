@@ -2,7 +2,7 @@
 import type { GestureSource } from "../../contracts/index.ts";
 import { KeyboardGestureSource } from "./keyboard-source.ts";
 
-export type { MediaPipeGestureSource } from "./mediapipe-source.ts";
+export type { GestureProgress, MediaPipeGestureSource } from "./mediapipe-source.ts";
 export { KeyboardGestureSource } from "./keyboard-source.ts";
 export { GestureDetector, DEFAULT_THRESHOLDS, type EyeFeatures, type Thresholds } from "./gesture-detector.ts";
 export { computeThresholds } from "./calibration.ts";

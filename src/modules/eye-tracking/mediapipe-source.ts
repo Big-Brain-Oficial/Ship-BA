@@ -1,11 +1,19 @@
 import type { EyeTrackingEvent, Gesture, GestureSource } from "../../contracts/index.ts";
-import { GestureDetector, type EyeFeatures, type Thresholds } from "./gesture-detector.ts";
-import { loadThresholds } from "./calibration.ts";
+import { DEFAULT_THRESHOLDS, GestureDetector, type EyeFeatures, type Thresholds } from "./gesture-detector.ts";
+import { applySafetyMinimums, loadThresholds } from "./calibration.ts";
 import { FacePresence } from "./face-presence.ts";
 
 const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm";
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+export interface GestureProgress {
+  gesture: Gesture | null;
+  value: number;
+}
+
+const NO_PROGRESS: Readonly<GestureProgress> = Object.freeze({ gesture: null, value: 0 });
+const PROGRESS_EXPIRY_MS = 100;
 
 type Blend = Record<string, number>;
 type Landmarker = Pick<import("@mediapipe/tasks-vision").FaceLandmarker, "detectForVideo" | "close">;
@@ -55,7 +63,9 @@ export class MediaPipeGestureSource implements GestureSource {
   private readonly featureListeners = new Set<(f: EyeFeatures) => void>();
   private readonly progressListeners = new Set<(gesture: Gesture | null, value: number) => void>();
   private detector: GestureDetector;
-  private thresholds: Thresholds | undefined;
+  private thresholds: Thresholds = DEFAULT_THRESHOLDS;
+  private lastGestureFrameAt = -Infinity;
+  private completedGesture: Gesture | null = null;
   private calibrating = false;
   private waitingForCenter = false;
   private session: CaptureSession | null = null;
@@ -66,9 +76,11 @@ export class MediaPipeGestureSource implements GestureSource {
   readonly video: HTMLVideoElement;
 
   constructor(
-    private readonly opts: { thresholds?: Thresholds; mirror?: boolean } = {},
+    opts: { thresholds?: Thresholds; mirror?: boolean } = {},
     private readonly capture = platform,
   ) {
+    const saved = loadThresholds();
+    this.thresholds = { ...DEFAULT_THRESHOLDS, ...(opts.thresholds ?? (saved && applySafetyMinimums(saved).thresholds)) };
     this.detector = this.createDetector();
     this.video = capture.createVideo();
     this.video.playsInline = true;
@@ -168,16 +180,18 @@ export class MediaPipeGestureSource implements GestureSource {
       this.waitingForCenter = false;
     }
     const event = this.detector.update(this.smooth, now);
-    // update borra el candidato al emitir. Mostrar el anillo completo en ese cuadro.
-    const progress = event ? { gesture: event.gesture, value: 1 } : this.detector.progress(now);
+    this.lastGestureFrameAt = now;
+    this.completedGesture = event?.gesture ?? null;
+    const progress = this.progress(now);
     this.notifyProgress(progress.gesture, progress.value);
-    if (event && !this.calibrating) this.emit(session, { ...event, timestamp: Date.now() });
+    if (event && this.completedGesture === event.gesture) this.emit(session, { ...event, timestamp: Date.now() });
   }
 
   stop(): void {
     const session = this.session;
     if (!session) return;
     this.session = null;
+    this.resetProgress();
     session.cancelFrame?.();
     this.video.pause();
     this.video.srcObject = null;
@@ -188,11 +202,9 @@ export class MediaPipeGestureSource implements GestureSource {
   setCalibrating(active: boolean, thresholds?: Thresholds): void {
     if (active === this.calibrating) return;
     this.calibrating = active;
-    if (active) {
-      this.notifyProgress(null, 0);
-      return;
-    }
-    this.thresholds = thresholds ?? this.thresholds;
+    this.resetProgress();
+    if (active) return;
+    if (thresholds) this.thresholds = { ...thresholds };
     this.detector = this.createDetector();
     this.waitingForCenter = true;
   }
@@ -200,6 +212,24 @@ export class MediaPipeGestureSource implements GestureSource {
   setThresholds(t: Thresholds): void {
     this.thresholds = { ...t };
     this.detector.setThresholds(this.thresholds);
+    this.resetProgress();
+  }
+
+  getThresholds(): Thresholds {
+    return { ...this.thresholds };
+  }
+
+  /** Reloj monotónico de Core. El avance se acredita solo al procesar un cuadro. */
+  progress(now: number): GestureProgress {
+    if (!this.session || this.calibrating || this.waitingForCenter ||
+        !(now >= this.lastGestureFrameAt && now - this.lastGestureFrameAt <= PROGRESS_EXPIRY_MS)) return NO_PROGRESS;
+    if (this.completedGesture) return { gesture: this.completedGesture, value: 1 };
+    return this.detector.progress(this.lastGestureFrameAt);
+  }
+
+  private resetProgress(): void {
+    this.lastGestureFrameAt = -Infinity;
+    this.completedGesture = null;
     this.notifyProgress(null, 0);
   }
 
@@ -232,7 +262,7 @@ export class MediaPipeGestureSource implements GestureSource {
   }
 
   private createDetector(): GestureDetector {
-    return new GestureDetector({ thresholds: this.thresholds ?? this.opts.thresholds ?? loadThresholds() ?? undefined, source: "mediapipe" });
+    return new GestureDetector({ thresholds: this.thresholds });
   }
 
   private emit(session: CaptureSession, event: EyeTrackingEvent): void {
