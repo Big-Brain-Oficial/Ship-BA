@@ -1,17 +1,14 @@
-// Lanzador local para la ThinkPad. Guardar junto a Ship-BA. Requiere Node 24.
-// node ThinkPad.mjs              prueba de dispositivos, sin claves ni npm
-// node ThinkPad.mjs --probar     valida las API con una consulta sintética
-// node ThinkPad.mjs --iniciar    valida las API y abre el producto en modo de ensayo
+// Lanzador local para la ThinkPad. Requiere Node 24.
+// node scripts/ThinkPad.mjs              genera docs/Prueba-ThinkPad.html: prueba de dispositivos, sin claves ni npm
+// node scripts/ThinkPad.mjs --probar     valida las API con una consulta sintética
+// node scripts/ThinkPad.mjs --iniciar    valida las API y abre el producto en modo de ensayo
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
 import { parseEnv } from 'node:util';
 
-const base = dirname(fileURLToPath(import.meta.url));
-const root = [join(base, 'Ship-BA'), base, process.cwd(), join(process.cwd(), 'Ship-BA')]
-  .find(p => existsSync(join(p, 'src/modules/eye-tracking/mediapipe-source.ts')));
-if (!root) throw Error('Colocá ThinkPad.mjs junto a la carpeta Ship-BA.');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => readFileSync(join(root, file), 'utf8');
 const load = file => import(pathToFileURL(join(root, file)).href);
 const local = existsSync(join(root,'.env')) ? parseEnv(read('.env')) : {};
@@ -37,7 +34,7 @@ function diagnostics() {
     });
     imports['eyes/'+name] = 'data:text/javascript;base64,'+Buffer.from(js).toString('base64');
   }
-  const output = join(base,'Prueba-ThinkPad.html');
+  const output = join(root,'docs','Prueba-ThinkPad.html');
   writeFileSync(output,page.replace('IMPORT_MAP',JSON.stringify({imports})), 'utf8');
   console.log('Abrí el archivo en Chrome → '+output);
 }
@@ -103,14 +100,14 @@ async function startApp({llm,desktop}) {
   const {match,sendJson,HttpError} = await load('server/http.ts');
   const {communicationRoutes} = await load('src/modules/communication/server/routes.ts');
   const {createDesktopModule} = await load('src/modules/desktop-execution/routes.ts');
-  const cfg = {llm,tts:{provider:'browser'},desktop:{...desktop,historyFile:join(base,'thinkpad-ensayo.jsonl')}};
+  const cfg = {llm,tts:{provider:'browser'},desktop:{...desktop,historyFile:join(root,'data','thinkpad-ensayo.jsonl')}};
   const mod = createDesktopModule(cfg);
   if (mod.provider.kind !== 'jev' || !mod.adapter.dryRun) throw Error('Configuración inesperada del escritorio.');
   const routes = [...communicationRoutes(cfg),...mod.routes];
   const port = 5173;
   const origin = 'http://'+host+':'+port;
   Object.assign(process.env,{VITE_GESTURE_SOURCE:'mediapipe',VITE_TRANSCRIBER:'webspeech',VITE_SHOW_HARNESS:'true',VITE_API_BASE:''});
-  const app = await vite({root,configFile:false,server:{host,port,strictPort:true,cors:false},
+  const app = await vite({root,configFile:false,optimizeDeps:{entries:['index.html']},server:{host,port,strictPort:true,cors:false},
     plugins:[{name:'thinkpad-local',configureServer(server) {
       server.middlewares.use(async (req,res,next)=>{
         if (req.headers.host !== host+':'+port || (req.headers.origin && req.headers.origin !== origin) ||
@@ -175,12 +172,12 @@ output{display:block;font-variant-numeric:tabular-nums;margin-top:8px;color:#a4e
 <section class="box"><h2>Conexión y proveedores</h2>
 <p>Esta prueba usa la cámara y el detector del proyecto sin enviar el video al servidor.</p>
 <output id="network">Comprobando acceso a MediaPipe…</output>
-<aside>La prueba de cámara descarga el modelo. Para validar las API, usá <code>node ThinkPad.mjs --probar</code> en la terminal. Esta página no lee las claves.</aside></section>
+<aside>La prueba de cámara descarga el modelo. Para validar las API, usá <code>node scripts/ThinkPad.mjs --probar</code> en la terminal. Esta página no lee las claves.</aside></section>
 <section class="box"><h2>Audio en español</h2><button id="talk">Escuchar voz</button><button id="listen">Probar micrófono</button>
 <output id="voice"></output><output id="mic"></output>
 <aside>La prueba de micrófono usa reconocimiento de Chrome, que puede enviar audio a su proveedor. Usá una frase de prueba.</aside></section>
-<section class="box"><h2>Arranque con internet</h2><p>Detené la cámara antes de abrir la aplicación. En otra terminal, junto a la carpeta Ship-BA, ejecutá</p>
-<code>node ThinkPad.mjs --iniciar</code><aside>Hace tres consultas de prueba a los proveedores configurados. El escritorio queda simulado.</aside></section>
+<section class="box"><h2>Arranque con internet</h2><p>Detené la cámara antes de abrir la aplicación. En otra terminal, dentro de la carpeta Ship-BA, ejecutá</p>
+<code>node scripts/ThinkPad.mjs --iniciar</code><aside>Hace tres consultas de prueba a los proveedores configurados. El escritorio queda simulado.</aside></section>
 </article></div></main>
 <script type="module">
 const $=id=>document.getElementById(id);

@@ -5,6 +5,8 @@ import react from "@vitejs/plugin-react";
 // El servidor guarda las claves (LLM, ElevenLabs, TypeSafe) y abre aplicaciones.
 export default defineConfig({
   plugins: [react()],
+  // Sin esto Vite también escanea docs/*.html y falla la preparación de dependencias.
+  optimizeDeps: { entries: ["index.html"] },
   server: {
     port: 5173,
     proxy: {

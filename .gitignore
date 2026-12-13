@@ -3,5 +3,6 @@ dist
 .env
 .env.local
 data/action-history.jsonl
+data/thinkpad-ensayo.jsonl
 *.log
 .DS_Store
