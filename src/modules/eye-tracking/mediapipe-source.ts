@@ -1,24 +1,42 @@
-// Módulo A · Dueño: Integrante 1. ESQUELETO: andar la cámara, leer blendshapes y alimentar el detector.
-// Usa @mediapipe/tasks-vision (Face Landmarker con outputFaceBlendshapes).
-//
-// TODO(Integrante 1):
-//  - [ ] Confirmar el signo de "horizontal" con la cámara real (espejado).
-//  - [ ] Suavizado exponencial (ya hay uno simple) y ajuste de dwell/blink.
-//  - [ ] Pantalla de calibración (calibration.ts) y guardar umbrales.
-//  - [ ] Respaldo con posición del iris (landmarks 468 y 473) si los blendshapes vienen ruidosos.
-//  - [ ] Exponer las features para las barras de depuración del panel de pruebas.
-
-import type { EyeTrackingEvent, GestureSource } from "../../contracts/index.ts";
+import type { EyeTrackingEvent, Gesture, GestureSource } from "../../contracts/index.ts";
 import { GestureDetector, type EyeFeatures, type Thresholds } from "./gesture-detector.ts";
 import { loadThresholds } from "./calibration.ts";
+import { FacePresence } from "./face-presence.ts";
 
 const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm";
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
 type Blend = Record<string, number>;
+type Landmarker = Pick<import("@mediapipe/tasks-vision").FaceLandmarker, "detectForVideo" | "close">;
 
-/** Blendshapes → señales. Al mirar a un lado, un ojo mira "afuera" y el otro "adentro". */
+async function createLandmarker(): Promise<Landmarker> {
+  const vision = await import("@mediapipe/tasks-vision");
+  const fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
+  return vision.FaceLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
+    runningMode: "VIDEO",
+    numFaces: 1,
+    outputFaceBlendshapes: true,
+  });
+}
+
+const platform = {
+  createVideo: () => document.createElement("video"),
+  openCamera: () => navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } }),
+  createLandmarker,
+};
+
+interface CaptureSession {
+  start?: Promise<void>;
+  stream?: MediaStream;
+  landmarker?: Landmarker;
+  cancelFrame?: () => void;
+}
+
+const NO_FACE: EyeFeatures = { horizontal: 0, up: 0, blink: 0, facePresent: false };
+
+/** Blendshapes → señales. El espejo solo se aplica a la vista previa. */
 export function featuresFromBlendshapes(b: Blend, facePresent: boolean): EyeFeatures {
   const g = (k: string): number => b[k] ?? 0;
   const horizontal =
@@ -33,66 +51,173 @@ export function featuresFromBlendshapes(b: Blend, facePresent: boolean): EyeFeat
 
 export class MediaPipeGestureSource implements GestureSource {
   readonly kind = "mediapipe" as const;
-  private listeners = new Set<(e: EyeTrackingEvent) => void>();
-  private featureListeners = new Set<(f: EyeFeatures) => void>();
+  private readonly listeners = new Set<(e: EyeTrackingEvent) => void>();
+  private readonly featureListeners = new Set<(f: EyeFeatures) => void>();
+  private readonly progressListeners = new Set<(gesture: Gesture | null, value: number) => void>();
   private detector: GestureDetector;
-  private running = false;
-  private faceWasPresent = true;
-  private smooth: EyeFeatures = { horizontal: 0, up: 0, blink: 0, facePresent: false };
+  private thresholds: Thresholds | undefined;
+  private calibrating = false;
+  private waitingForCenter = false;
+  private session: CaptureSession | null = null;
+  private presence = new FacePresence();
+  private smooth = NO_FACE;
+  private lastFrameValue = -1;
+  private processedFrames = 0;
   readonly video: HTMLVideoElement;
 
-  constructor(opts: { thresholds?: Thresholds; mirror?: boolean } = {}) {
-    this.detector = new GestureDetector({ thresholds: opts.thresholds ?? loadThresholds() ?? undefined, source: "mediapipe" });
-    this.video = document.createElement("video");
+  constructor(
+    private readonly opts: { thresholds?: Thresholds; mirror?: boolean } = {},
+    private readonly capture = platform,
+  ) {
+    this.detector = this.createDetector();
+    this.video = capture.createVideo();
     this.video.playsInline = true;
     this.video.muted = true;
   }
 
-  async start(): Promise<void> {
-    const vision = await import("@mediapipe/tasks-vision");
-    const fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
-    const landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },
-      runningMode: "VIDEO",
-      numFaces: 1,
-      outputFaceBlendshapes: true,
-    });
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
-    this.video.srcObject = stream;
-    await this.video.play();
-    this.running = true;
+  start(): Promise<void> {
+    if (this.session?.start) return this.session.start;
+    const session: CaptureSession = {};
+    this.session = session;
+    this.detector = this.createDetector();
+    this.presence = new FacePresence();
+    this.smooth = NO_FACE;
+    this.lastFrameValue = -1;
+    session.start = this.open(session);
+    return session.start;
+  }
 
-    const loop = (): void => {
-      if (!this.running) return;
-      const now = performance.now();
-      const res = landmarker.detectForVideo(this.video, now);
-      const cats = res.faceBlendshapes?.[0]?.categories ?? [];
-      const blend: Blend = Object.fromEntries(cats.map((c) => [c.categoryName, c.score]));
-      const raw = featuresFromBlendshapes(blend, cats.length > 0);
-      const a = 0.4; // suavizado
-      this.smooth = {
-        horizontal: (1 - a) * this.smooth.horizontal + a * raw.horizontal,
-        up: (1 - a) * this.smooth.up + a * raw.up,
-        blink: (1 - a) * this.smooth.blink + a * raw.blink,
-        facePresent: raw.facePresent,
-      };
-      for (const l of this.featureListeners) l(this.smooth);
-
-      if (raw.facePresent !== this.faceWasPresent) {
-        this.faceWasPresent = raw.facePresent;
-        this.emit({ type: "TRACKING", status: raw.facePresent ? "FACE_FOUND" : "FACE_LOST", timestamp: Date.now() });
+  private async open(session: CaptureSession): Promise<void> {
+    try {
+      const stream = await this.capture.openCamera();
+      if (this.session !== session) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
       }
-      const ev = this.detector.update(this.smooth, now);
-      if (ev) this.emit({ ...ev, timestamp: Date.now() });
-      requestAnimationFrame(loop);
+      session.stream = stream;
+
+      const landmarker = await this.capture.createLandmarker();
+      if (this.session !== session) {
+        landmarker.close();
+        return;
+      }
+      session.landmarker = landmarker;
+      this.video.srcObject = stream;
+      await this.video.play();
+      if (this.session === session) this.scheduleFrame(session, landmarker);
+    } catch (error) {
+      if (this.session === session) {
+        this.stop();
+        throw error;
+      }
+    }
+  }
+
+  private scheduleFrame(session: CaptureSession, landmarker: Landmarker): void {
+    const next = (now: number, frameValue: number): void => {
+      if (this.session !== session) return;
+      session.cancelFrame = undefined;
+      try {
+        if (this.video.readyState >= 2 && frameValue !== this.lastFrameValue) {
+          this.lastFrameValue = frameValue;
+          this.processFrame(session, landmarker, now);
+        }
+        if (this.session === session) this.scheduleFrame(session, landmarker);
+      } catch (error) {
+        if (this.session === session) this.stop();
+        console.warn("[eye-tracking] Falló el procesamiento de cámara", error);
+      }
     };
-    requestAnimationFrame(loop);
+    if (typeof this.video.requestVideoFrameCallback === "function") {
+      const id = this.video.requestVideoFrameCallback((now, frame) => next(now, frame.mediaTime));
+      session.cancelFrame = () => this.video.cancelVideoFrameCallback(id);
+    } else {
+      const id = requestAnimationFrame((now) => {
+        const { totalVideoFrames, droppedVideoFrames } = this.video.getVideoPlaybackQuality();
+        const frames = totalVideoFrames - droppedVideoFrames;
+        if (frames > 0) next(now, frames);
+        else if (this.session === session) this.scheduleFrame(session, landmarker);
+      });
+      session.cancelFrame = () => cancelAnimationFrame(id);
+    }
+  }
+
+  private processFrame(session: CaptureSession, landmarker: Landmarker, now: number): void {
+    const res = landmarker.detectForVideo(this.video, now);
+    this.processedFrames++;
+    const cats = res.faceBlendshapes?.[0]?.categories ?? [];
+    const blend: Blend = Object.fromEntries(cats.map((c) => [c.categoryName, c.score]));
+    const raw = featuresFromBlendshapes(blend, cats.length > 0);
+    const a = 0.4;
+    this.smooth = {
+      horizontal: (1 - a) * this.smooth.horizontal + a * raw.horizontal,
+      up: (1 - a) * this.smooth.up + a * raw.up,
+      blink: (1 - a) * this.smooth.blink + a * raw.blink,
+      facePresent: raw.facePresent,
+    };
+    for (const listener of this.featureListeners) {
+      if (this.session !== session) return;
+      listener(this.smooth);
+    }
+
+    const status = this.presence.update(raw.facePresent, now);
+    if (status) this.emit(session, { type: "TRACKING", status, timestamp: Date.now() });
+    if (this.session !== session || this.calibrating) return;
+    if (this.waitingForCenter) {
+      if (!raw.facePresent || this.detector.classify(this.smooth) !== null || this.detector.classify(raw) !== null) return;
+      this.waitingForCenter = false;
+    }
+    const event = this.detector.update(this.smooth, now);
+    // update borra el candidato al emitir. Mostrar el anillo completo en ese cuadro.
+    const progress = event ? { gesture: event.gesture, value: 1 } : this.detector.progress(now);
+    this.notifyProgress(progress.gesture, progress.value);
+    if (event && !this.calibrating) this.emit(session, { ...event, timestamp: Date.now() });
   }
 
   stop(): void {
-    this.running = false;
-    const stream = this.video.srcObject as MediaStream | null;
-    stream?.getTracks().forEach((t) => t.stop());
+    const session = this.session;
+    if (!session) return;
+    this.session = null;
+    session.cancelFrame?.();
+    this.video.pause();
+    this.video.srcObject = null;
+    session.stream?.getTracks().forEach((track) => track.stop());
+    session.landmarker?.close();
+  }
+
+  setCalibrating(active: boolean, thresholds?: Thresholds): void {
+    if (active === this.calibrating) return;
+    this.calibrating = active;
+    if (active) {
+      this.notifyProgress(null, 0);
+      return;
+    }
+    this.thresholds = thresholds ?? this.thresholds;
+    this.detector = this.createDetector();
+    this.waitingForCenter = true;
+  }
+
+  setThresholds(t: Thresholds): void {
+    this.thresholds = { ...t };
+    this.detector.setThresholds(this.thresholds);
+    this.notifyProgress(null, 0);
+  }
+
+  onProgress(listener: (gesture: Gesture | null, value: number) => void): () => void {
+    this.progressListeners.add(listener);
+    return () => { this.progressListeners.delete(listener); };
+  }
+
+  private notifyProgress(gesture: Gesture | null, value: number): void {
+    const session = this.session;
+    for (const listener of this.progressListeners) {
+      if (!session || this.session !== session) return;
+      listener(gesture, value);
+    }
+  }
+
+  getProcessedFrames(): number {
+    return this.processedFrames;
   }
 
   subscribe(listener: (e: EyeTrackingEvent) => void): () => void {
@@ -100,13 +225,20 @@ export class MediaPipeGestureSource implements GestureSource {
     return () => this.listeners.delete(listener);
   }
 
-  /** Para las barras de depuración y la calibración. */
+  /** Para las barras de diagnóstico y la calibración. */
   onFeatures(listener: (f: EyeFeatures) => void): () => void {
     this.featureListeners.add(listener);
     return () => this.featureListeners.delete(listener);
   }
 
-  private emit(e: EyeTrackingEvent): void {
-    for (const l of this.listeners) l(e);
+  private createDetector(): GestureDetector {
+    return new GestureDetector({ thresholds: this.thresholds ?? this.opts.thresholds ?? loadThresholds() ?? undefined, source: "mediapipe" });
+  }
+
+  private emit(session: CaptureSession, event: EyeTrackingEvent): void {
+    for (const listener of this.listeners) {
+      if (this.session !== session) return;
+      listener(event);
+    }
   }
 }
