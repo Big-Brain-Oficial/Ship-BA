@@ -28,7 +28,22 @@ export interface RankOptions {
 }
 
 const HOUR = 3_600_000;
-export const WEIGHTS = { frequency: 0.4, recency: 0.25, timeOfDay: 0.2, prior: 0.15, jev: 0.3, recentFailure: 0.2 };
+export const WEIGHTS = { frequency: 0.4, recency: 0.25, timeOfDay: 0.2, prior: 0.15, jev: 0.3, recentFailure: 0.2, context: 0.6, alreadyPlaying: 0.3 };
+
+/** Cuánto dura "hay algo sonando" después de abrir música o videos. */
+export const MEDIA_WINDOW_MS = 2 * HOUR;
+
+/** Regla determinista: hubo algo que suena (música, videos) en las últimas 2 h. */
+export function isMediaActive(catalog: readonly DesktopAction[], history: readonly ActionHistoryEntry[], now: number): boolean {
+  const starters = new Set(catalog.filter((a) => a.startsMedia).map((a) => a.id));
+  return history.some((h) => starters.has(h.actionId) && h.outcome === "SUCCEEDED" && now - h.at <= MEDIA_WINDOW_MS);
+}
+
+/** Acciones disponibles en este contexto. Lo que depende de un contexto ausente no se muestra. */
+export function availableActions(catalog: readonly DesktopAction[], history: readonly ActionHistoryEntry[], now: number): DesktopAction[] {
+  const media = isMediaActive(catalog, history, now);
+  return catalog.filter((a) => a.requires !== "media" || media);
+}
 
 export function rankActions(
   catalog: readonly DesktopAction[],
@@ -40,7 +55,8 @@ export function rankActions(
   const halfLife = opts.halfLifeHours ?? 24;
   const hourNow = new Date(now).getHours();
 
-  return catalog
+  const mediaOn = isMediaActive(catalog, history, now);
+  return availableActions(catalog, history, now)
     .map((action) => {
       const uses = history.filter((h) => h.actionId === action.id && now - h.at <= windowMs);
       const ok = uses.filter((h) => h.outcome === "SUCCEEDED");
@@ -67,6 +83,15 @@ export function rankActions(
         WEIGHTS.timeOfDay * timeOfDay +
         WEIGHTS.prior * action.priority -
         (failedRecently ? WEIGHTS.recentFailure : 0);
+
+      // Contexto: si hay algo sonando, controlarlo es lo más probable.
+      if (action.requires === "media") {
+        score += WEIGHTS.context;
+        reasons.push("hay algo sonando");
+      } else if (mediaOn && action.startsMedia) {
+        score -= WEIGHTS.alreadyPlaying;
+        reasons.push("ya hay algo sonando");
+      }
 
       const p = opts.jevProbabilities?.[action.id];
       if (p !== undefined) {

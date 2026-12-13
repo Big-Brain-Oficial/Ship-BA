@@ -7,6 +7,12 @@ import { MockDecisionProvider } from "../src/modules/desktop-execution/providers
 import { DryRunDesktopAdapter } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
 import { InMemoryHistoryStore } from "../src/modules/desktop-execution/executor/history-store.ts";
 import { waitFor } from "./helpers.ts";
+import type { ExecutorDeps } from "../src/modules/desktop-execution/executor/executor.ts";
+import type { ChoiceDecision, DecisionProvider } from "../src/modules/desktop-execution/providers/decision-provider.ts";
+import { buildMediaKeyCommand, buildOpenCommand, buildOpenFolderCommand, parseWindowTitles, resolveInside } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 function setup(opts: { confidence?: number; safe?: number; enabled?: boolean; stepDelayMs?: number } = {}) {
   const adapter = new DryRunDesktopAdapter("darwin");
@@ -86,4 +92,347 @@ test("pausa y reanuda; cancelar corta entre pasos", async () => {
   executor.cancel("t3");
   await waitFor(() => ev3.at(-1)?.status === "CANCELLED");
   assert.equal(adapter.opened.filter((o) => o.kind === "open_url" && o.url.includes("youtube")).length, 0);
+});
+
+// ---------- Windows, verificación y endurecimiento (C2–C4) ----------
+
+
+class ScriptedProvider implements DecisionProvider {
+  readonly kind = "jev" as const;
+  constructor(public o: { choose?: () => Promise<ChoiceDecision>; yesNo?: () => Promise<number> } = {}) {}
+  choose(): Promise<ChoiceDecision> {
+    return this.o.choose ? this.o.choose() : Promise.resolve({ answer: "music", confidence: 0.95, probabilities: {} });
+  }
+  yesNo(): Promise<number> {
+    return this.o.yesNo ? this.o.yesNo() : Promise.resolve(0.97);
+  }
+}
+
+function setupWith(provider: DecisionProvider, extra: Partial<ExecutorDeps> = {}, adapter = new DryRunDesktopAdapter("win32")) {
+  const history = new InMemoryHistoryStore();
+  const executor = new TaskExecutor({
+    catalog: DESKTOP_CATALOG,
+    provider,
+    adapter,
+    history,
+    enabled: true,
+    minConfidence: 0.7,
+    stepDelayMs: 0,
+    verifyPollMs: 5,
+    ...extra,
+  });
+  return { executor, adapter, history };
+}
+
+const deferred = <T>() => {
+  let resolve!: (v: T) => void;
+  let reject!: (e: Error) => void;
+  const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)));
+  return { promise, resolve, reject };
+};
+
+test("win32: la URL con & va entera por variable de entorno, nunca como argumento", () => {
+  const url = "https://www.google.com/search?q=Racing+Club+noticias&tbm=nws";
+  const cmd = buildOpenCommand({ kind: "open_url", url }, "win32");
+  assert.equal(cmd.file, "powershell.exe");
+  assert.equal(cmd.env?.SHIPBA_TARGET, url);
+  assert.equal(cmd.env?.SHIPBA_KIND, "url");
+  assert.equal(cmd.env?.SHIPBA_BROWSER, "chrome");
+  assert.ok(cmd.args.every((a) => !a.includes(url)));
+  assert.ok(cmd.args.at(-1)?.includes("--new-window"));
+});
+
+test("win32: app del catálogo por variable; navegador configurable", () => {
+  const cmd = buildOpenCommand({ kind: "open_app", app: { win32: "calc" } }, "win32", { browser: "msedge" });
+  assert.equal(cmd.env?.SHIPBA_KIND, "app");
+  assert.equal(cmd.env?.SHIPBA_TARGET, "calc");
+  assert.equal(cmd.env?.SHIPBA_BROWSER, "msedge");
+});
+
+test("abrir rechaza http, URLs con espacios o comillas y nombres de app raros", () => {
+  assert.throws(() => buildOpenCommand({ kind: "open_url", url: "http://x.com" }, "win32"), /https/);
+  assert.throws(() => buildOpenCommand({ kind: "open_url", url: "https://x.com/a b" }, "win32"), /no permitidos/);
+  assert.throws(() => buildOpenCommand({ kind: "open_url", url: 'https://x.com/"' }, "win32"), /no permitidos/);
+  assert.throws(() => buildOpenCommand({ kind: "open_app", app: { win32: "calc & del x" } }, "win32"), /no permitido/);
+  assert.throws(() => buildOpenCommand({ kind: "open_app", app: { darwin: "Notes" } }, "win32"), /Sin aplicación/);
+});
+
+test("darwin y linux mantienen su comando de siempre", () => {
+  assert.deepEqual(buildOpenCommand({ kind: "open_app", app: { darwin: "Notes" } }, "darwin"), { file: "open", args: ["-a", "Notes"] });
+  assert.equal(buildOpenCommand({ kind: "open_url", url: "https://a.com" }, "linux").file, "xdg-open");
+});
+
+test("parseWindowTitles acepta lista, string suelto y vacío", () => {
+  assert.deepEqual(parseWindowTitles('["Spotify - Google Chrome","Calculadora"]'), ["Spotify - Google Chrome", "Calculadora"]);
+  assert.deepEqual(parseWindowTitles('"Bloc de notas"'), ["Bloc de notas"]);
+  assert.deepEqual(parseWindowTitles(""), []);
+});
+
+test("URL: verifica que apareció una ventana nueva de Spotify", async () => {
+  const { executor } = setupWith(new ScriptedProvider());
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  const result = events.at(-1)?.result;
+  assert.equal(result?.verified, true);
+  assert.match(result?.detail ?? "", /Spotify/);
+});
+
+test("URL: si no aparece una ventana nueva, verified es false (no se inventa)", async () => {
+  class AlreadyOpen extends DryRunDesktopAdapter {
+    override async windowTitles(): Promise<string[]> {
+      return ["Spotify - Web Player - Google Chrome"];
+    }
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 30 }, new AlreadyOpen("win32"));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, false);
+});
+
+test("pausa durante PLANNING: no avanza ni abre nada hasta reanudar", async () => {
+  const safe = deferred<number>();
+  const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => safe.promise }));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.some((e) => e.status === "PLANNING"));
+  assert.ok(executor.pause("t1"));
+  safe.resolve(0.97);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(events.at(-1)?.status, "PAUSED");
+  assert.equal(adapter.opened.length, 0);
+  assert.ok(executor.resume("t1"));
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(adapter.opened.length, 1);
+});
+
+test("cancelar mientras Jev piensa: no abre nada", async () => {
+  const safe = deferred<number>();
+  const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => safe.promise }));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.some((e) => e.status === "PLANNING"));
+  assert.ok(executor.cancel("t1"));
+  safe.resolve(0.97);
+  await waitFor(() => events.at(-1)?.status === "CANCELLED");
+  assert.equal(adapter.opened.length, 0);
+});
+
+test("Jev no responde y la acción es del catálogo: se ejecuta igual y se avisa", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => Promise.reject(new Error("HTTP 503")) }));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(adapter.opened.length, 1);
+  assert.ok(events.some((e) => e.message.includes("Jev no respondió")));
+  assert.ok(!events.some((e) => e.decision?.question.includes("reversible")));
+});
+
+test("Jev eligió la acción y después no responde: falla, no adivina", async () => {
+  const { executor, adapter } = setupWith(
+    new ScriptedProvider({
+      choose: () => Promise.resolve({ answer: "youtube", confidence: 0.9, probabilities: {} }),
+      yesNo: () => Promise.reject(new Error("HTTP 503")),
+    }),
+  );
+  executor.start({ ...task("desconocida"), goal: "quiero ver videos" });
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "PROVIDER_ERROR");
+  assert.equal(adapter.opened.length, 0);
+});
+
+test("Jev elige una acción fuera del catálogo: NOT_ALLOWED", async () => {
+  const { executor, adapter } = setupWith(
+    new ScriptedProvider({ choose: () => Promise.resolve({ answer: "borrar-todo", confidence: 0.99, probabilities: {} }) }),
+  );
+  executor.start({ ...task("desconocida"), goal: "algo" });
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "NOT_ALLOWED");
+  assert.equal(adapter.opened.length, 0);
+});
+
+test("límite de tiempo: si Jev se cuelga, TIMEOUT sin abrir nada", async () => {
+  const { executor, adapter, history } = setupWith(new ScriptedProvider({ yesNo: () => new Promise<number>(() => {}) }), { maxTaskMs: 40 });
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "TIMEOUT");
+  assert.equal(adapter.opened.length, 0);
+  assert.equal(history.entries[0]?.outcome, "FAILED");
+});
+
+test("las pausas no consumen el límite de tiempo (cara tapada un rato)", async () => {
+  const { executor } = setupWith(new ScriptedProvider(), { maxTaskMs: 80, stepDelayMs: 10 });
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.some((e) => e.status === "RUNNING"));
+  executor.pause("t1");
+  await new Promise((r) => setTimeout(r, 150));
+  executor.resume("t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+});
+
+test("la foto de ventanas 'antes' termina antes de abrir (si no, la ventana nueva contaría como vieja)", async () => {
+  // Simula la lectura real: tarda y devuelve las ventanas que existen al TERMINAR.
+  class SlowSnapshot extends DryRunDesktopAdapter {
+    calls = 0;
+    override async windowTitles(): Promise<string[]> {
+      if (this.calls++ === 0) await new Promise((r) => setTimeout(r, 40));
+      return super.windowTitles();
+    }
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 100 }, new SlowSnapshot("win32"));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, true);
+});
+
+// ---------- Capa 1: "Ver fotos" (observar → Jev elige → validar → abrir → verificar) ----------
+
+function albumsRoot(names = ["bariloche-2023", "mar-del-plata-2024", "cumple-de-laura"]): string {
+  const base = mkdtempSync(join(tmpdir(), "albums-"));
+  for (const n of names) mkdirSync(join(base, "data", "demo-fotos", n), { recursive: true });
+  return base;
+}
+const photosTask = (goal: string) => ({ taskId: "p1", intentId: "i1", actionId: "photos", goal, requestedAt: Date.now() });
+const pickAlbum = (answer: string, confidence = 0.92) => () => Promise.resolve({ answer, confidence, probabilities: {} });
+
+test("fotos: Jev elige el álbum entre los observados, se abre y se verifica por la ventana", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  let seenCriteria: string[] = [];
+  const provider = new ScriptedProvider({ choose: pickAlbum("mar-del-plata-2024") });
+  const origChoose = provider.choose.bind(provider);
+  provider.choose = (...args: unknown[]) => {
+    seenCriteria = Object.keys(args[2] as Record<string, string>);
+    return origChoose();
+  };
+  const { executor, history } = setupWith(provider, {}, adapter);
+  executor.start(photosTask("Ver las fotos del viaje a Mar del Plata"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(seenCriteria, ["bariloche-2023", "cumple-de-laura", "mar-del-plata-2024"]);
+  assert.deepEqual(adapter.openedFolders, ["mar-del-plata-2024"]);
+  const decisions = events.filter((e) => e.decision).map((e) => e.decision!.question);
+  assert.equal(decisions.length, 2, "álbum + seguridad");
+  assert.ok(events.some((e) => e.decision?.answer === "mar del plata 2024"));
+  assert.equal(events.at(-1)?.result?.verified, true);
+  assert.equal(history.entries[0]?.actionId, "photos");
+});
+
+test("fotos: si Jev responde algo que no está entre los álbumes, NOT_ALLOWED sin abrir", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const { executor } = setupWith(new ScriptedProvider({ choose: pickAlbum("../../Windows") }), {}, adapter);
+  executor.start(photosTask("fotos"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "NOT_ALLOWED");
+  assert.equal(adapter.openedFolders.length, 0);
+});
+
+test("fotos: con poca confianza no adivina: abre la carpeta con todos los álbumes", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const { executor } = setupWith(new ScriptedProvider({ choose: pickAlbum("bariloche-2023", 0.4) }), {}, adapter);
+  executor.start(photosTask("Ver las fotos de un viaje o de la familia"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.openedFolders, ["demo-fotos"]);
+  assert.ok(events.some((e) => e.message.includes("No estoy seguro")));
+  assert.equal(events.at(-1)?.result?.verified, true);
+});
+
+test("fotos: si Jev no responde, falla con PROVIDER_ERROR (no hay a quién preguntarle qué álbum)", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const { executor } = setupWith(new ScriptedProvider({ choose: () => Promise.reject(new Error("HTTP 503")) }), {}, adapter);
+  executor.start(photosTask("fotos de Bariloche"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "PROVIDER_ERROR");
+  assert.equal(adapter.openedFolders.length, 0);
+});
+
+test("fotos: si Jev eligió el álbum y después no responde la seguridad, falla", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const provider = new ScriptedProvider({ choose: pickAlbum("bariloche-2023"), yesNo: () => Promise.reject(new Error("HTTP 503")) });
+  const { executor } = setupWith(provider, {}, adapter);
+  executor.start(photosTask("fotos de Bariloche"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "PROVIDER_ERROR");
+  assert.equal(adapter.openedFolders.length, 0);
+});
+
+test("fotos: sin álbumes falla claro", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot([]) });
+  const { executor } = setupWith(new ScriptedProvider({ choose: pickAlbum("x") }), {}, adapter);
+  executor.start(photosTask("fotos"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "OS_ERROR");
+});
+
+test("resolveInside: solo deja rutas dentro de la carpeta permitida", () => {
+  const base = albumsRoot();
+  assert.ok(resolveInside(base, "data/demo-fotos", "bariloche-2023").endsWith("bariloche-2023"));
+  assert.throws(() => resolveInside(base, "data/demo-fotos", ".."), /no permitido/);
+  assert.throws(() => resolveInside(base, "data/demo-fotos", "a/b"), /no permitido/);
+  assert.throws(() => resolveInside(base, "data/demo-fotos", "..\\x"), /no permitido/);
+  assert.throws(() => resolveInside(base, "../afuera"), /fuera/);
+  assert.throws(() => resolveInside(base, "/etc"), /relativa|fuera/);
+  if (process.platform === "win32") assert.throws(() => resolveInside(base, "C:/Windows"), /relativa|fuera/);
+});
+
+test("win32: abrir carpeta pasa la ruta por variable de entorno", () => {
+  const cmd = buildOpenFolderCommand("C:\\repo\\data\\demo-fotos\\mar del plata", "win32");
+  assert.equal(cmd.file, "powershell.exe");
+  assert.equal(cmd.env?.SHIPBA_KIND, "path");
+  assert.equal(cmd.env?.SHIPBA_TARGET, "C:\\repo\\data\\demo-fotos\\mar del plata");
+  assert.ok(cmd.args.every((a) => !a.includes("mar del plata")));
+});
+
+test("el repo trae los álbumes de demo que usa el catálogo", async () => {
+  const folders = await new DryRunDesktopAdapter("win32").listFolders("data/demo-fotos");
+  assert.ok(folders.includes("mar-del-plata-2024") && folders.includes("bariloche-2023"));
+});
+
+test("sin lectura de ventanas (macOS/Linux) la URL no espera: termina como antes", async () => {
+  class NoWindows extends DryRunDesktopAdapter {
+    override readonly canReadWindows = false;
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 5_000 }, new NoWindows("darwin"));
+  const t0 = Date.now();
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.ok(Date.now() - t0 < 1_000, "no espera el timeout de verificación");
+  assert.equal(events.at(-1)?.result?.verified, true);
+});
+
+// ---------- Control multimedia (se completa con la mirada, sin mouse) ----------
+
+test("multimedia: manda la tecla sin consultar a Jev (regla: es reversible)", async () => {
+  const provider = new ScriptedProvider({
+    choose: () => Promise.reject(new Error("no debería llamarse")),
+    yesNo: () => Promise.reject(new Error("no debería llamarse")),
+  });
+  const { executor, adapter, history } = setupWith(provider);
+  executor.start(task("media-pause"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.pressedKeys, ["play_pause"]);
+  assert.ok(!events.some((e) => e.decision));
+  assert.ok(events.some((e) => e.message.includes("no necesita a Jev")));
+  assert.equal(events.at(-1)?.result?.verified, false);
+  assert.equal(history.entries[0]?.actionId, "media-pause");
+});
+
+test("multimedia: el código de tecla viaja por variable de entorno; fuera de Windows no se ofrece", () => {
+  const cmd = buildMediaKeyCommand("volume_down", "win32");
+  assert.equal(cmd.file, "powershell.exe");
+  assert.equal(cmd.env?.SHIPBA_VK, String(0xae));
+  assert.throws(() => buildMediaKeyCommand("next", "darwin"), /solo en Windows/);
+  assert.throws(() => buildMediaKeyCommand("format_c" as never, "win32"), /no permitida/);
 });

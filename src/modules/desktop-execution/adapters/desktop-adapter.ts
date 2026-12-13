@@ -1,50 +1,224 @@
 // Módulo C · SOLO SERVIDOR · Controlador del escritorio, desacoplado de Jev. Dueño: Integrante 3.
-// execFile con argumentos (sin shell) para evitar inyección. Solo abre cosas; nunca borra ni envía.
-//
-// TODO(Integrante 3): elegir UN sistema operativo para la demo (el de la notebook que presenta)
-// y probar las 6 acciones del catálogo ahí. Los otros quedan como "debería andar".
+// Sin shell: execFile con argumentos fijos. En Windows los datos (URL, app) viajan por variables
+// de entorno hacia un script de PowerShell constante, así que no hay cmd ni inyección posible.
+// Solo abre cosas y lee títulos de ventanas; nunca borra ni envía.
+// Sistema operativo de la demo: Windows (ThinkPad). macOS y Linux quedan como "debería andar".
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { readdir } from "node:fs/promises";
+import { isAbsolute, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { DesktopOperation, OsMap } from "../catalog.ts";
+import type { DesktopOperation, MediaKey, OsMap } from "../catalog.ts";
 
 const run = promisify(execFile);
+
+/** Raíz del repo, resuelta desde este archivo (no depende del cwd: ThinkPad.mjs puede correr desde otra carpeta). */
+export const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 export interface DesktopAdapter {
   readonly platform: NodeJS.Platform;
   readonly dryRun: boolean;
+  /** Si este sistema permite leer títulos de ventanas (hoy solo Windows). Si no, no se espera por ellos. */
+  readonly canReadWindows: boolean;
   open(op: DesktopOperation): Promise<void>;
   /** Nombres de procesos/apps visibles. [] si no se puede saber. */
   runningApps(): Promise<string[]>;
+  /** Títulos de las ventanas de primer nivel. [] si no se puede saber. */
+  windowTitles(): Promise<string[]>;
+  /** Subcarpetas de `root` (relativa a la base de archivos). Solo lectura. */
+  listFolders(root: string): Promise<string[]>;
+  /** Abre la subcarpeta `name` de `root` en el explorador del sistema. */
+  openFolder(root: string, name?: string): Promise<void>;
+  /** Tecla multimedia global (no cambia el foco). */
+  pressMediaKey(key: MediaKey): Promise<void>;
+}
+
+/** Códigos de tecla virtual de Windows. */
+export const MEDIA_VK: Record<MediaKey, number> = {
+  play_pause: 0xb3,
+  next: 0xb0,
+  previous: 0xb1,
+  volume_up: 0xaf,
+  volume_down: 0xae,
+  mute: 0xad,
+};
+
+export interface CommandSpec {
+  file: string;
+  args: string[];
+  /** Variables extra para el proceso (en Windows llevan los datos, nunca los argumentos). */
+  env?: Record<string, string>;
+  /** Linux: apps que quedan abiertas terminan por timeout y eso es éxito. */
+  timeoutIsSuccess?: boolean;
+}
+
+export interface OpenOptions {
+  /** Navegador para abrir URLs en ventana nueva (Windows). Si falla, se usa el predeterminado. */
+  browser?: string;
+  /** Base absoluta para las carpetas del catálogo. Default: raíz del repo. */
+  filesRoot?: string;
+}
+
+const SAFE_NAME = /^[\w .-]+$/;
+
+/**
+ * Resuelve `root` (y opcionalmente `name`) dentro de `base`. Rechaza rutas absolutas, "..",
+ * nombres con caracteres raros y todo lo que termine fuera de la base. Pura.
+ */
+export function resolveInside(base: string, root: string, name?: string): string {
+  if (isAbsolute(root)) throw new Error("La carpeta del catálogo tiene que ser relativa");
+  if (name !== undefined && (!SAFE_NAME.test(name) || name === "." || name === "..")) throw new Error("Nombre de carpeta no permitido");
+  const rootAbs = resolve(base, root);
+  const target = name === undefined ? rootAbs : resolve(rootAbs, name);
+  for (const [outer, inner] of [[base, rootAbs], [rootAbs, target]] as const) {
+    const rel = relative(outer, inner);
+    if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("Ruta fuera de la carpeta permitida");
+  }
+  return target;
+}
+
+/** Comando para abrir una carpeta ya validada. Pura. */
+export function buildOpenFolderCommand(absPath: string, platform: NodeJS.Platform): CommandSpec {
+  if (/["`]/.test(absPath)) throw new Error("Ruta con caracteres no permitidos");
+  switch (platform) {
+    case "darwin":
+      return { file: "open", args: [absPath] };
+    case "win32":
+      return { file: POWERSHELL, args: [...PS_FLAGS, PS_OPEN], env: { SHIPBA_KIND: "path", SHIPBA_TARGET: absPath, SHIPBA_BROWSER: "" } };
+    default:
+      return { file: "xdg-open", args: [absPath], timeoutIsSuccess: true };
+  }
+}
+
+async function listSubfolders(base: string, root: string): Promise<string[]> {
+  const entries = await readdir(resolveInside(base, root), { withFileTypes: true });
+  return entries.filter((e) => e.isDirectory() && SAFE_NAME.test(e.name)).map((e) => e.name).sort();
 }
 
 const pick = (m: OsMap, p: NodeJS.Platform): string | undefined => m[p as keyof OsMap];
 
+const POWERSHELL = "powershell.exe";
+const PS_FLAGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"];
+
+// Ventana nueva para no tapar la pestaña de la app de mirada (Chrome frena las pestañas ocultas).
+const PS_OPEN = [
+  '$ErrorActionPreference = "Stop"',
+  'if ($env:SHIPBA_KIND -eq "url") {',
+  '  try { Start-Process -FilePath $env:SHIPBA_BROWSER -ArgumentList @("--new-window", $env:SHIPBA_TARGET) }',
+  "  catch { Start-Process -FilePath $env:SHIPBA_TARGET }",
+  "} else { Start-Process -FilePath $env:SHIPBA_TARGET }",
+].join("\n");
+
+// Tecla multimedia: el código llega por variable de entorno y se valida como número.
+const PS_MEDIA = [
+  '$ErrorActionPreference = "Stop"',
+  "$vk = [byte]([int]$env:SHIPBA_VK)",
+  "$sig = '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, System.UIntPtr dwExtraInfo);'",
+  "$k = Add-Type -MemberDefinition $sig -Name ShipKey -Namespace ShipBA -PassThru",
+  "$k::keybd_event($vk, 0, 0, [UIntPtr]::Zero)",
+  "$k::keybd_event($vk, 0, 2, [UIntPtr]::Zero)",
+].join("\n");
+
+/** Comando para una tecla multimedia. Pura. Solo Windows por ahora. */
+export function buildMediaKeyCommand(key: MediaKey, platform: NodeJS.Platform): CommandSpec {
+  const vk = MEDIA_VK[key];
+  if (vk === undefined) throw new Error("Tecla multimedia no permitida");
+  if (platform !== "win32") throw new Error("Control multimedia disponible solo en Windows");
+  return { file: POWERSHELL, args: [...PS_FLAGS, PS_MEDIA], env: { SHIPBA_VK: String(vk) } };
+}
+
+const PS_WINDOWS = [
+  "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
+  "Add-Type -AssemblyName UIAutomationClient",
+  "$root = [System.Windows.Automation.AutomationElement]::RootElement",
+  "$all = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)",
+  "$names = @(foreach ($e in $all) { $e.Current.Name }) | Where-Object { $_ }",
+  "ConvertTo-Json -Compress -InputObject @($names)",
+].join("\n");
+
+/** Valida la operación y arma el comando. Pura: se testea sin abrir nada. */
+export function buildOpenCommand(op: DesktopOperation, platform: NodeJS.Platform, opts: OpenOptions = {}): CommandSpec {
+  if (op.kind === "pick_folder") throw new Error("pick_folder se abre con openFolder, después de que Jev elige");
+  if (op.kind === "media_key") throw new Error("media_key se ejecuta con pressMediaKey");
+  const target = op.kind === "open_url" ? op.url : pick(op.app, platform);
+  if (!target) throw new Error(`Sin aplicación definida para ${platform}`);
+  if (op.kind === "open_url") {
+    if (!/^https:\/\//.test(target)) throw new Error("Solo URLs https");
+    // Sin espacios ni comillas: Start-Process une los argumentos con espacios.
+    if (/[\s"'`]/.test(target)) throw new Error("URL con caracteres no permitidos");
+  } else if (!/^[\w .-]+$/.test(target)) {
+    throw new Error("Nombre de aplicación no permitido");
+  }
+
+  switch (platform) {
+    case "darwin":
+      return { file: "open", args: op.kind === "open_app" ? ["-a", target] : [target] };
+    case "win32":
+      return {
+        file: POWERSHELL,
+        args: [...PS_FLAGS, PS_OPEN],
+        env: { SHIPBA_KIND: op.kind === "open_url" ? "url" : "app", SHIPBA_TARGET: target, SHIPBA_BROWSER: opts.browser || "chrome" },
+      };
+    default:
+      return op.kind === "open_app"
+        ? { file: target, args: [], timeoutIsSuccess: true }
+        : { file: "xdg-open", args: [target], timeoutIsSuccess: true };
+  }
+}
+
+/** Parsea la salida JSON del script de ventanas (PowerShell devuelve string suelto si hay una sola). */
+export function parseWindowTitles(stdout: string): string[] {
+  const text = stdout.trim();
+  if (!text) return [];
+  const data: unknown = JSON.parse(text);
+  const list = Array.isArray(data) ? data : [data];
+  return list.filter((t): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean);
+}
+
+/**
+ * Espera a que el proceso TERMINE ("exit"), no a que se cierren sus pipes ("close"):
+ * el Bloc de notas de Windows 11 hereda los pipes de PowerShell y los deja abiertos.
+ */
+function spawnUntilExit(cmd: CommandSpec, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd.file, cmd.args, {
+      env: cmd.env ? { ...process.env, ...cmd.env } : process.env,
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true,
+    });
+    let stderr = "";
+    child.stderr?.on("data", (c: Buffer) => (stderr += c.toString()));
+    const timer = setTimeout(() => {
+      child.kill();
+      if (cmd.timeoutIsSuccess) resolve(); // Linux: la app sigue abierta, eso es éxito
+      else reject(new Error("El sistema tardó demasiado en abrir"));
+    }, timeoutMs);
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(stderr.trim().split("\n")[0] || `El sistema no pudo abrir (código ${code})`));
+    });
+  });
+}
+
 export class NodeDesktopAdapter implements DesktopAdapter {
   readonly dryRun = false;
-  constructor(readonly platform: NodeJS.Platform = process.platform) {}
+  get canReadWindows(): boolean {
+    return this.platform === "win32";
+  }
+  constructor(
+    readonly platform: NodeJS.Platform = process.platform,
+    private opts: OpenOptions = {},
+  ) {}
 
   async open(op: DesktopOperation): Promise<void> {
-    const target = op.kind === "open_url" ? op.url : pick(op.app, this.platform);
-    if (!target) throw new Error(`Sin aplicación definida para ${this.platform}`);
-    if (op.kind === "open_url" && !/^https:\/\//.test(target)) throw new Error("Solo URLs https");
-
-    switch (this.platform) {
-      case "darwin":
-        await run("open", op.kind === "open_app" ? ["-a", target] : [target]);
-        return;
-      case "win32":
-        // "" = título vacío de la ventana (Node lo pasa como "" a cmd).
-        await run("cmd", ["/c", "start", "", target], { windowsHide: true });
-        return;
-      default:
-        await run(op.kind === "open_app" ? target : "xdg-open", op.kind === "open_app" ? [] : [target], { timeout: 3000 }).catch(
-          (e: NodeJS.ErrnoException & { killed?: boolean }) => {
-            // Apps de Linux que quedan abiertas hacen "timeout": eso es éxito.
-            if (!e.killed) throw e;
-          },
-        );
-    }
+    const cmd = buildOpenCommand(op, this.platform, this.opts);
+    await spawnUntilExit(cmd, cmd.timeoutIsSuccess ? 3000 : 8000);
   }
 
   async runningApps(): Promise<string[]> {
@@ -57,7 +231,7 @@ export class NodeDesktopAdapter implements DesktopAdapter {
         return stdout.split(",").map((s) => s.trim()).filter(Boolean);
       }
       if (this.platform === "win32") {
-        const { stdout } = await run("tasklist", ["/fo", "csv", "/nh"]);
+        const { stdout } = await run("tasklist", ["/fo", "csv", "/nh"], { windowsHide: true });
         return stdout.split("\n").map((l) => l.split(",")[0]?.replace(/"/g, "").trim() ?? "").filter(Boolean);
       }
       const { stdout } = await run("ps", ["-eo", "comm"]);
@@ -66,20 +240,78 @@ export class NodeDesktopAdapter implements DesktopAdapter {
       return [];
     }
   }
+
+  async windowTitles(): Promise<string[]> {
+    try {
+      if (this.platform === "win32") {
+        const { stdout } = await run(POWERSHELL, [...PS_FLAGS, PS_WINDOWS], { windowsHide: true, timeout: 5000 });
+        return parseWindowTitles(stdout);
+      }
+      // macOS/Linux: sin títulos confiables sin permisos extra; se verifica por proceso.
+      return [];
+    } catch {
+      return [];
+    }
+  }
+
+  listFolders(root: string): Promise<string[]> {
+    return listSubfolders(this.opts.filesRoot ?? REPO_ROOT, root);
+  }
+
+  async openFolder(root: string, name?: string): Promise<void> {
+    const path = resolveInside(this.opts.filesRoot ?? REPO_ROOT, root, name);
+    await spawnUntilExit(buildOpenFolderCommand(path, this.platform), 8000);
+  }
+
+  async pressMediaKey(key: MediaKey): Promise<void> {
+    await spawnUntilExit(buildMediaKeyCommand(key, this.platform), 8000);
+  }
 }
 
 /** DESKTOP_DRY_RUN=true: registra lo que haría. Para tests y para probar sin abrir nada. */
 export class DryRunDesktopAdapter implements DesktopAdapter {
   readonly dryRun = true;
+  readonly canReadWindows: boolean = true;
   readonly opened: DesktopOperation[] = [];
-  constructor(readonly platform: NodeJS.Platform = process.platform) {}
+  readonly openedFolders: string[] = [];
+  readonly pressedKeys: MediaKey[] = [];
+  constructor(
+    readonly platform: NodeJS.Platform = process.platform,
+    private opts: OpenOptions = {},
+  ) {}
 
   async open(op: DesktopOperation): Promise<void> {
+    buildOpenCommand(op, this.platform); // mismas validaciones que el real
     this.opened.push(op);
-    console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : pick(op.app, this.platform));
+    console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : op.kind === "open_app" ? pick(op.app, this.platform) : op.kind === "pick_folder" ? op.root : op.key);
   }
 
   async runningApps(): Promise<string[]> {
     return this.opened.flatMap((op) => (op.kind === "open_app" ? Object.values(op.app) : []));
+  }
+
+  /** Simula una ventana por cada URL abierta (el "título" es la URL) y por cada carpeta. */
+  async windowTitles(): Promise<string[]> {
+    return [
+      ...this.opened.flatMap((op) => (op.kind === "open_url" ? [op.url] : [])),
+      ...this.openedFolders.map((f) => `${f} - Explorador de archivos`),
+    ];
+  }
+
+  /** Listar es solo lectura: también en dry-run se mira la carpeta real. */
+  listFolders(root: string): Promise<string[]> {
+    return listSubfolders(this.opts.filesRoot ?? REPO_ROOT, root);
+  }
+
+  async pressMediaKey(key: MediaKey): Promise<void> {
+    buildMediaKeyCommand(key, "win32"); // mismas validaciones
+    this.pressedKeys.push(key);
+    console.log("[desktop:dry-run] tecla multimedia", key);
+  }
+
+  async openFolder(root: string, name?: string): Promise<void> {
+    const path = resolveInside(this.opts.filesRoot ?? REPO_ROOT, root, name);
+    this.openedFolders.push(name ?? root.split("/").filter(Boolean).at(-1) ?? root);
+    console.log("[desktop:dry-run] abriría la carpeta", path);
   }
 }

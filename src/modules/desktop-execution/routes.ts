@@ -6,7 +6,7 @@ import { TERMINAL_STATUSES } from "../../contracts/index.ts";
 import { HttpError, readJson, sendJson, type Route } from "../../../server/http.ts";
 import type { ServerEnv } from "../../../server/env.ts";
 import { DESKTOP_CATALOG } from "./catalog.ts";
-import { rankActions } from "./choice-engine.ts";
+import { availableActions, rankActions } from "./choice-engine.ts";
 import type { DecisionProvider } from "./providers/decision-provider.ts";
 import { JevDecisionProvider } from "./providers/jev-provider.ts";
 import { MockDecisionProvider } from "./providers/mock-provider.ts";
@@ -26,7 +26,8 @@ export function createDesktopModule(env: ServerEnv) {
     console.warn("[desktop] Jev no configurado, uso mock:", (err as Error).message);
     provider = new MockDecisionProvider();
   }
-  const adapter = e.dryRun ? new DryRunDesktopAdapter() : new NodeDesktopAdapter();
+  // DESKTOP_BROWSER se lee acá con default (ThinkPad.mjs arma su propio cfg y no lo pasa).
+  const adapter = e.dryRun ? new DryRunDesktopAdapter() : new NodeDesktopAdapter(process.platform, { browser: process.env.DESKTOP_BROWSER || "chrome" });
   const history = new JsonlHistoryStore(e.historyFile);
   const executor = new TaskExecutor({
     catalog: DESKTOP_CATALOG,
@@ -53,7 +54,7 @@ export function createDesktopModule(env: ServerEnv) {
             const d = await provider.choose(
               { hora: new Date(now).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }), ultimas_acciones: recent },
               "¿Qué es más probable que la persona quiera hacer ahora en la computadora?",
-              Object.fromEntries(DESKTOP_CATALOG.map((a) => [a.id, a.goal])),
+              Object.fromEntries(availableActions(DESKTOP_CATALOG, history.read(), now).map((a) => [a.id, a.goal])),
             );
             jevProbabilities = d.probabilities;
           } catch (err) {
