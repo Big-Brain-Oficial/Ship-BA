@@ -99,8 +99,10 @@ export interface ReducerContext {
   resetAfterMs: number;
   maxTurns: number;
   desktopEnabled: boolean;
-  /** Solo diálogo: ↑ en Escuchando dice la ayuda; ↑ al elegir pasa de página en ronda; ↑ con una marcada desmarca. */
+  /** Solo diálogo: ↑ en Escuchando dice la ayuda; ↑ al elegir pide 2 respuestas nuevas; ↑ con una marcada desmarca. */
   soloDialog?: boolean;
+  /** Frases locales para completar "otras" si el LLM falla, tarda o repite. Sin red. */
+  localAnswers?: IntentOption[];
 }
 
 export interface Transition {
@@ -175,6 +177,12 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
   if (ev.type === "OPTIONS_READY") {
     if (ev.requestId !== s.requestId || s.phase !== "Generating") return none(s);
     const options = ev.options;
+    // "Otras" en solo diálogo: 2 nuevas, nunca una ya mostrada; si faltan, frases locales no mostradas.
+    if (ctx.soloDialog && s.menu === "answers" && s.rejected.length > 0) {
+      const fresh = freshAnswers(ev.options, s.rejected, ctx);
+      if (fresh.length === 0) return none(toListening(s));
+      return { state: { ...s, phase: "Selecting", options: fresh, page: 0, highlighted: null, error: null }, effects: prefetch(fresh, 0, ctx) };
+    }
     // Ya no hay más opciones (por ejemplo, todas descartadas con "otras"): volver a Escuchando.
     if (options.length === 0) return none(toListening(s));
     return {
@@ -185,6 +193,10 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
 
   if (ev.type === "OPTIONS_FAILED") {
     if (ev.requestId !== s.requestId) return none(s);
+    if (ctx.soloDialog && s.menu === "answers" && s.rejected.length > 0 && s.phase === "Generating") {
+      const fresh = freshAnswers([], s.rejected, ctx);
+      if (fresh.length) return { state: { ...s, phase: "Selecting", options: fresh, page: 0, highlighted: null, error: null }, effects: [] };
+    }
     return { state: { ...s, phase: "Error", error: ev.message }, effects: [reset(ctx, 3000)] };
   }
 
@@ -256,10 +268,15 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
         if (idx >= st.options.length) return none(st);
         return none({ ...st, phase: "Confirming", highlighted: idx });
       }
+      if (g === "UP" && ctx.soloDialog && st.menu === "answers") {
+        // Otras: SIEMPRE 2 nuevas del LLM, mandándole todas las ya mostradas para esta pregunta.
+        const shown = st.options.slice(st.page * ctx.pageSize, st.page * ctx.pageSize + ctx.pageSize).map((o) => o.label);
+        return startAnswers({ ...st, rejected: [...st.rejected, ...shown] });
+      }
       if (g === "UP" && ctx.soloDialog) {
-        // Otras: siguiente página y, al final, de vuelta a las primeras.
+        // Menús fijos: siguiente página y, al final, de vuelta a las primeras.
         const pages = Math.ceil(st.options.length / ctx.pageSize);
-        if (pages <= 1) return st.menu === "answers" ? others(st, ctx) : none(toListening(st));
+        if (pages <= 1) return none(toListening(st));
         const page = (st.page + 1) % pages;
         return { state: { ...st, page, highlighted: null }, effects: prefetch(st.options, page, ctx) };
       }
@@ -301,6 +318,20 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
 }
 
 // ---------- helpers ----------
+
+/** Hasta `pageSize` respuestas que no se hayan mostrado: primero las del LLM, después las locales. */
+function freshAnswers(fromLlm: IntentOption[], shown: string[], ctx: ReducerContext): IntentOption[] {
+  const seen = new Set(shown.map((t) => t.trim().toLowerCase()));
+  const out: IntentOption[] = [];
+  for (const o of [...fromLlm, ...(ctx.localAnswers ?? [])]) {
+    const k = o.label.trim().toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(o);
+    if (out.length === ctx.pageSize) break;
+  }
+  return out;
+}
 
 /** ↑ al elegir: siguiente página; en respuestas, una tanda nueva sin repetir; si no hay más, a Escuchando. */
 function others(s: CoreState, ctx: ReducerContext): Transition {

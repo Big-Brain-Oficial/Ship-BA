@@ -10,6 +10,8 @@ interface Props {
   confirming: boolean;
   loading: boolean;
   onPick: (id: string) => void;
+  /** Texto mientras carga ("Pensando…" o "Buscando otras…"). */
+  loadingLabel?: string;
   /** Progreso del gesto en curso y sobre qué opción va (ver ringTarget). */
   progress?: GestureProgressValue;
   ringSide?: "left" | "right" | null;
@@ -21,7 +23,7 @@ const SIDES = ["left", "right"] as const;
  * Dos opciones enormes. La dirección se lee por posición: la izquierda pegada a la izquierda,
  * la derecha pegada a la derecha. Clic = confirmación del cuidador.
  */
-export function OptionCards({ options, highlightedId, confirming, loading, onPick, progress, ringSide = null }: Props) {
+export function OptionCards({ options, highlightedId, confirming, loading, onPick, progress, ringSide = null, loadingLabel = "Pensando…" }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   // Entran cuando cambia la tanda visible (no al resaltar ni al confirmar).
   useCardsEnter(ref, loading ? "loading" : options.map((o) => o.id).join("|"));
@@ -30,7 +32,7 @@ export function OptionCards({ options, highlightedId, confirming, loading, onPic
       <div ref={ref} className="cards loading" aria-busy="true">
         {SIDES.map((side) => (
           <div key={side} className={`card side-${side} skeleton`}>
-            <span className="label">Pensando…</span>
+            <span className="label">{loadingLabel}</span>
           </div>
         ))}
       </div>

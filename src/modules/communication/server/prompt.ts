@@ -43,7 +43,7 @@ export function buildMessages(ctx: ConversationContext): { role: "system" | "use
     .map((t) => `${t.speaker === "partner" ? "Le dicen" : p.name + " respondió"}: <dicho>${clean(t.text)}</dicho>`)
     .join("\n");
   const rejected = ctx.rejected?.length
-    ? `\nYa rechazó estas opciones. No las repitas ni digas lo mismo con otras palabras: ${ctx.rejected.map(clean).join(" | ")}`
+    ? `\nYa vio estas opciones y pidió otras. No las repitas ni digas lo mismo con otras palabras: ${ctx.rejected.map(clean).join(" | ")}\n${steerFor(ctx.rejected.length)}`
     : "";
   const user = [
     `Hora local: ${ctx.localTime}`,
@@ -105,4 +105,12 @@ export function sanitizeOptions(texts: string[], rejected: string[] = []): { tex
     }
   }
   return { texts: out, valid };
+}
+
+/** Cada "otras" (2 opciones vistas por vez) cambia más el rumbo: tono → postura → preguntar o cambiar de tema. */
+export function steerFor(shown: number): string {
+  const round = Math.ceil(shown / 2);
+  if (round <= 1) return "Ahora proponé respuestas con OTRO TONO (más cálido, más gracioso o más directo), con la misma idea de fondo.";
+  if (round === 2) return "Ahora cambiá de POSTURA: si las anteriores decían que sí, proponé no o depende, y al revés.";
+  return 'Ahora cambiá de RUMBO: una pregunta de vuelta, un cambio de tema o "dame un momento".';
 }

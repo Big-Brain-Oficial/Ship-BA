@@ -202,6 +202,7 @@ export function App({ runtime }: { runtime: Runtime }) {
             </div>
             <OptionCards
               loading={s.phase === "Generating"}
+              loadingLabel={s.menu === "answers" && s.rejected.length > 0 ? "Buscando otras…" : "Pensando…"}
               options={opts}
               highlightedId={s.highlighted !== null ? s.options[s.highlighted]?.id ?? null : null}
               confirming={s.phase === "Confirming"}

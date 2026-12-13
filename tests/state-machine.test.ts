@@ -521,16 +521,38 @@ test("solo diálogo · Escuchando: ↑ dice la ayuda urgente en voz alta, sin re
   assert.deepEqual(t.effects, [{ type: "SPEAK", text: HELP_CALL_TEXT, urgent: true }]);
 });
 
-test("solo diálogo · Eligiendo sin marcar: ← / → marcan; ↑ otras y al final vuelve a las primeras", () => {
-  const s0 = soloSelecting();
-  assert.equal(runSolo([g("LEFT")], s0).s.highlighted, 0);
-  assert.equal(runSolo([g("RIGHT")], s0).s.highlighted, 1);
-  const p2 = runSolo([g("UP")], s0).s;
-  assert.equal(p2.page, 1);
-  const back = runSolo([g("UP")], p2);
-  assert.equal(back.s.page, 0);
-  assert.equal(back.s.phase, "Selecting");
-  assert.equal(back.effects.some((e) => e.type === "GENERATE"), false);
+test("solo diálogo · Eligiendo sin marcar: ↑ SIEMPRE pide 2 nuevas al LLM, sin repetir, cambiando de rumbo; si falla, locales no mostradas", async () => {
+  const { steerFor } = await import("../src/modules/communication/server/prompt.ts");
+  const local: IntentOption[] = ["Sí", "No", "Dame un momento"].map((t, i) => ({ id: `l${i}`, kind: "SPEAK", label: t, source: "fallback", payload: { text: t } }));
+  const soloL: ReducerContext = { ...solo, localAnswers: local };
+  const step = (s: CoreState, ev: CoreEvent) => reduce(s, ev, soloL);
+  const s0 = soloSelecting(); // 4 respuestas, se ven las 2 primeras
+  assert.equal(step(s0, g("LEFT")).state.highlighted, 0); // ← / → siguen marcando
+
+  // 1ª vez: pide nuevas con las 2 mostradas; mientras, "Buscando otras…" (Generating con rejected).
+  let t = step(s0, g("UP"));
+  assert.equal(t.state.phase, "Generating");
+  let gen = t.effects.find((e) => e.type === "GENERATE") as { rejected: string[]; requestId: number };
+  assert.deepEqual(gen.rejected, answers.slice(0, 2).map((o) => o.label));
+  // El LLM repite una ya mostrada: se descarta y quedan 2 nuevas, reemplazando las tarjetas.
+  const reply = [answers[0]!, answers[2]!, answers[3]!];
+  let s = step(t.state, { type: "OPTIONS_READY", requestId: gen.requestId, options: reply }).state;
+  assert.equal(s.phase, "Selecting");
+  assert.deepEqual(s.options.map((o) => o.label), [answers[2]!.label, answers[3]!.label]);
+
+  // 2ª vez: el LLM falla o tarda (> 4 s): frases locales que no se mostraron.
+  t = step(s, g("UP"));
+  gen = t.effects.find((e) => e.type === "GENERATE") as { rejected: string[]; requestId: number };
+  assert.equal(gen.rejected.length, 4); // todas las ya mostradas para esta pregunta
+  s = step(t.state, { type: "OPTIONS_FAILED", requestId: gen.requestId, message: "timeout" }).state;
+  assert.equal(s.phase, "Selecting");
+  assert.deepEqual(s.options.map((o) => o.label), ["Sí", "No"]);
+
+  // El pedido cambia de rumbo cada vez más: tono → postura → preguntar / cambiar de tema / momento.
+  assert.match(steerFor(2), /TONO/);
+  assert.match(steerFor(4), /POSTURA/);
+  assert.match(steerFor(6), /RUMBO/);
+  assert.match(steerFor(12), /RUMBO/);
 });
 
 test("solo diálogo · con una marcada: ← / → cambian, parpadeo largo la dice, ↑ desmarca", () => {

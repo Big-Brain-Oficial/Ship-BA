@@ -8,6 +8,7 @@ import { createGestureSource, KeyboardGestureSource } from "../eye-tracking/inde
 import {
   BrowserSpeechSynthesizer,
   ClonedVoiceSynthesizer,
+  FALLBACK_ANSWERS,
   FREQUENT,
   HttpIntentGenerator,
   QUICK_HELP,
@@ -103,6 +104,7 @@ export async function createRuntime(): Promise<Runtime> {
     resetAfterMs: config.resetAfterMs,
     maxTurns: config.maxTurns,
     soloDialog: config.soloDialog,
+    localAnswers: [...FALLBACK_ANSWERS, ...FREQUENT],
     toggleListening: textInput
       ? undefined
       : () => {

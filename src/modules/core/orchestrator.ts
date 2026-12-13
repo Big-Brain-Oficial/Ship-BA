@@ -30,6 +30,8 @@ export interface OrchestratorDeps {
   now?: () => number;
   /** Demo solo de diálogo (VITE_SOLO_DIALOGO): arranca en Escuchando, sin Inicio ni Módulo 2. */
   soloDialog?: boolean;
+  /** Frases locales para completar "otras" (solo diálogo). */
+  localAnswers?: IntentOption[];
   /** Pausa o reanuda la escucha (parpadeo largo en Escuchando). Sin esto, el gesto no hace nada. */
   toggleListening?: () => void;
 }
@@ -77,6 +79,7 @@ export class Orchestrator {
       maxTurns: deps.maxTurns ?? 6,
       desktopEnabled: deps.desktop !== null,
       soloDialog: deps.soloDialog ?? false,
+      localAnswers: deps.localAnswers ?? [],
     };
   }
 
