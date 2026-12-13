@@ -33,6 +33,7 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 | Qué | Cómo |
 | --- | --- |
 | Modo proyector | `?demo` en la URL: textos grandes, sin panel ni cursor, métricas chicas abajo a la derecha |
+| Portada del pitch | Con `?demo` arranca en "Hablar con los ojos". Cualquier tecla, gesto o clic la cierra **sin hacer nada más** y queda Escuchando. Para volver a verla, recargar |
 | Panel de pruebas | `H` (también en modo demo, como salida de emergencia) |
 | Respaldo de gestos | `←` `→` `↑` y `Espacio` (parpadeo largo). Anda **también con MediaPipe** prendido |
 | Simular cara perdida | `F` (pausa una tarea en curso; otra vez `F` la vuelve a encontrar) |
