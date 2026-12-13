@@ -5,14 +5,16 @@
 // Modos (viven en CoreState, no en los contratos): Inicio, Módulo 1 (conversar) y Módulo 2 (usar la compu).
 //
 // Gestos (ver docs/ARCHITECTURE.md):
-//   Listening en Inicio   : ← conversar (Módulo 1) · → usar mi compu (Módulo 2: menú de acciones) · ↑ ayuda urgente
+//   Listening en Inicio   : ← conversar (Módulo 1) · → usar mi compu (Módulo 2: menú de acciones)
+//                           ↑ ayuda urgente: abre el menú y dice en voz alta HELP_CALL_TEXT (voz local, sin red)
 //                           (pregunta oída → pasa a conversar y genera respuestas)
 //   Listening en Módulo 1 : ↑ ayuda urgente · → frases frecuentes · ← vuelve al Inicio
 //                           (pregunta oída → respuestas)
 //   En los dos, parpadeo largo reanuda la escucha (y la pausa, con VITE_BLINK_PAUSE=true).
 //   Módulo 2 no tiene Escuchando: al terminar o salir (↑ sin más páginas) vuelve al Inicio.
-//   Selecting : ← / → resalta opción · ↑ otras (siguiente página; en respuestas, pide nuevas)
-//   Confirming: parpadeo largo confirma · ← / → cambia · ↑ vuelve
+//   Selecting : ← / → resalta opción · ↑ otras (siguiente página; en respuestas, pide nuevas;
+//               si ya no hay más, vuelve a Escuchando)
+//   Confirming: parpadeo largo confirma · ← / → cambia · ↑ otras (igual que en Selecting)
 //   Speaking  : ↑ corta la voz
 //   Executing : ↑ cancela en el acto (no espera al servidor) · cara perdida pausa · parpadeo largo reanuda
 //   Completed / Cancelled / Error: cualquier gesto vuelve a Listening
@@ -31,6 +33,9 @@ import type {
 
 /** Inicio, Módulo 1 (conversar) o Módulo 2 (usar la compu). */
 export type AppMode = "home" | "conversation" | "computer";
+
+/** Lo que se dice en voz alta al pedir ayuda urgente desde el Inicio. Fija: no depende de red ni del LLM. */
+export const HELP_CALL_TEXT = "Necesito ayuda, vení por favor.";
 
 export interface CoreState {
   phase: AppPhase;
@@ -168,6 +173,8 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
   if (ev.type === "OPTIONS_READY") {
     if (ev.requestId !== s.requestId || s.phase !== "Generating") return none(s);
     const options = ev.options;
+    // Ya no hay más opciones (por ejemplo, todas descartadas con "otras"): volver a Escuchando.
+    if (options.length === 0) return none(toListening(s));
     return {
       state: { ...s, phase: "Selecting", options, page: 0, highlighted: null, error: null },
       effects: prefetch(options, 0, ctx),
@@ -215,6 +222,11 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
 
   switch (s.phase) {
     case "Listening":
+      if (g === "UP" && st.mode === "home") {
+        // Un solo gesto alcanza para pedir ayuda: se dice ya y queda el menú para precisar.
+        const t = openMenu(st, "quick_help", ctx);
+        return { state: t.state, effects: [{ type: "SPEAK", text: HELP_CALL_TEXT, urgent: true }, ...t.effects] };
+      }
       if (g === "UP") return openMenu(st, "quick_help", ctx);
       if (st.mode === "conversation") {
         if (g === "RIGHT") return openMenu(st, "frequent", ctx);
@@ -236,19 +248,7 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
         if (idx >= st.options.length) return none(st);
         return none({ ...st, phase: "Confirming", highlighted: idx });
       }
-      if (g === "UP") {
-        const pages = Math.ceil(st.options.length / ctx.pageSize);
-        if (st.page + 1 < pages) {
-          const page = st.page + 1;
-          return { state: { ...st, page, highlighted: null }, effects: prefetch(st.options, page, ctx) };
-        }
-        if (st.menu === "answers") {
-          // "Otras": pedir una tanda nueva, sin repetir lo ya rechazado.
-          const rejected = [...st.rejected, ...st.options.map((o) => o.label)];
-          return startAnswers({ ...st, rejected });
-        }
-        return none(toListening(st));
-      }
+      if (g === "UP") return others(st, ctx);
       return none(st);
     }
 
@@ -257,7 +257,8 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
         const idx = st.page * ctx.pageSize + (g === "LEFT" ? 0 : 1);
         return none(idx < st.options.length ? { ...st, highlighted: idx } : st);
       }
-      if (g === "UP") return none({ ...st, phase: "Selecting", highlighted: null });
+      // Mirar una tarjeta la resalta: ↑ tiene que seguir trayendo otras, no "volver".
+      if (g === "UP") return others({ ...st, phase: "Selecting", highlighted: null }, ctx);
       if (g === "BLINK_LONG" && st.highlighted !== null) {
         const option = st.options[st.highlighted];
         if (option) return confirm(st, option, "BLINK_LONG", ctx);
@@ -284,6 +285,22 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
 }
 
 // ---------- helpers ----------
+
+/** ↑ al elegir: siguiente página; en respuestas, una tanda nueva sin repetir; si no hay más, a Escuchando. */
+function others(s: CoreState, ctx: ReducerContext): Transition {
+  const pages = Math.ceil(s.options.length / ctx.pageSize);
+  if (s.page + 1 < pages) {
+    const page = s.page + 1;
+    return { state: { ...s, page, highlighted: null }, effects: prefetch(s.options, page, ctx) };
+  }
+  if (s.menu === "answers") {
+    const rejected = [...s.rejected, ...s.options.map((o) => o.label)];
+    return startAnswers({ ...s, rejected });
+  }
+  return none(toListening(s));
+}
+
+const none = (state: CoreState): Transition => ({ state, effects: [] });
 
 function startAnswers(s: CoreState): Transition {
   const requestId = s.requestId + 1;

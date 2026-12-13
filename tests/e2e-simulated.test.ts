@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Orchestrator } from "../src/modules/core/orchestrator.ts";
+import { HELP_CALL_TEXT } from "../src/modules/core/state-machine.ts";
 import { FREQUENT, QUICK_HELP } from "../src/modules/communication/phrases.ts";
 import { DEMO_PROFILE } from "../src/config/profile.ts";
 import { MockIntentGenerator, RecordingSpeechSynthesizer, ScriptedGestureSource, ScriptedTranscriber } from "../src/mocks/index.ts";
@@ -96,8 +97,9 @@ test("calibrando: los gestos se descartan y después vuelven a andar", async () 
   assert.equal(orch.state.faceLost, true);
   gestures.face(true);
   orch.ignoreGestures = false;
+  assert.equal(tts.spoken.length, 0); // nada de lo descartado se dijo
   gestures.gesture("UP");
   assert.equal(orch.state.phase, "Selecting");
-  assert.equal(tts.spoken.length, 0);
+  assert.deepEqual(tts.spoken.map((x) => x.text), [HELP_CALL_TEXT]); // ↑ en Inicio pide ayuda en voz alta
   orch.stop();
 });

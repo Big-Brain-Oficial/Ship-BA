@@ -47,7 +47,7 @@ Texto para decir en voz alta, basado en el guion de [DEMO.md](DEMO.md). Ritmo: u
 Existen comunicadores por mirada, pero se usan para deletrear o elegir frases fijas. Look to Speak usa frases armadas de antemano, y SpeakFaster es investigación con teclado. Acá todo se hace con los ojos, las respuestas se arman según la pregunta que te hicieron, en rioplatense, y además podés hacer cosas en la compu.
 
 **¿La IA no habla por él?**
-No. La IA solo propone. No se dice nada sin que Juan lo confirme con un parpadeo largo, y siempre puede pedir otras opciones. Las opciones nunca inventan datos médicos.
+No. La IA solo propone. No se dice nada sin que Juan lo confirme con un parpadeo largo, y siempre puede pedir otras opciones. La única excepción es el pedido de ayuda: mirar arriba en el inicio lo dice al instante, con una frase fija que no arma la IA. Las opciones nunca inventan datos médicos.
 
 **¿La IA puede hacer cualquier cosa en la compu?**
 No. Solo hay acciones de una lista cerrada, locales y reversibles: nunca borra, ni envía mensajes, ni paga. Ninguna arranca sin que Juan confirme con un parpadeo largo, y mirando arriba se cancela.

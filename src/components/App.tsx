@@ -185,7 +185,7 @@ export function App({ runtime }: { runtime: Runtime }) {
               </h2>
               <div className="more">
                 <span className="dir">↑</span>{" "}
-                {s.phase === "Confirming" ? "volver" : !lastPage || s.menu === "answers" ? "otras" : s.mode === "computer" ? "volver al inicio" : "salir"}
+                {!lastPage || s.menu === "answers" ? "otras" : s.mode === "computer" ? "volver al inicio" : "volver a escuchar"}
                 {ringOn("up")}
               </div>
             </div>

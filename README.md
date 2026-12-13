@@ -42,8 +42,11 @@ Se cierra con `Alt+F4`. El servidor queda en la ventana minimizada "Servidor del
 | Inicio | Conversar | Usar mi compu | Ayuda rápida | — |
 | Escuchando (Conversar) | Vuelve al inicio | Frases rápidas | Ayuda rápida | — |
 | Eligiendo | Resalta izquierda | Resalta derecha | Otras opciones | — |
-| Confirmando | Cambia | Cambia | Vuelve | **Dice o ejecuta** |
+| Confirmando | Cambia | Cambia | Otras opciones | **Dice o ejecuta** |
 | Hablando / Haciendo | — | — | Corta / cancela | Reanuda si está en pausa |
+
+En el inicio, ↑ además dice en voz alta "Necesito ayuda, vení por favor", sin confirmar: es el único caso.
+Para apagar o prender el micrófono con la mirada: Usar mi compu → "Dejar de escuchar" / "Volver a escuchar". Si está apagado, un parpadeo largo también lo prende.
 
 `F` simula perder la cara (pausa la ejecución) · `H` muestra u oculta el panel de pruebas.
 

@@ -101,6 +101,7 @@ test("micrófono: si se cancela con ↑ mientras habla, también vuelve", async 
 
 test("micrófono: la ayuda rápida urgente se dice y después se vuelve a escuchar", async (t) => {
   const s = await setup(t);
+  s.gesture("LEFT"); // Módulo 1: ↑ abre la ayuda sin decir nada hasta elegir
   s.gesture("UP");
   await s.phase("Selecting");
   s.gesture("LEFT");

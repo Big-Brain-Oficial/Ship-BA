@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Gesture, IntentOption } from "../src/contracts/index.ts";
-import { initialState, reduce, type CoreEvent, type CoreState, type Effect, type ReducerContext } from "../src/modules/core/state-machine.ts";
+import { HELP_CALL_TEXT, initialState, reduce, type CoreEvent, type CoreState, type Effect, type ReducerContext } from "../src/modules/core/state-machine.ts";
 import { FREQUENT, QUICK_HELP } from "../src/modules/communication/phrases.ts";
 import { isDemoMode } from "../src/components/demo-mode.ts";
 import { parseProgressOverride, ringTarget, sameProgress } from "../src/components/gesture-progress.ts";
@@ -81,7 +81,7 @@ test("respuestas viejas que llegan tarde se ignoran", () => {
 });
 
 test("↑ desde Escuchando abre ayuda rápida; urgente se dice con voz local", () => {
-  const { s, effects } = run([g("UP"), g("LEFT"), g("BLINK_LONG")]);
+  const { s, effects } = run([g("UP"), g("LEFT"), g("BLINK_LONG")], { ...initialState(), mode: "conversation" });
   assert.equal(s.phase, "Speaking");
   const speak = effects.find((e) => e.type === "SPEAK") as { urgent: boolean; text: string };
   assert.equal(speak.urgent, true);
@@ -185,10 +185,11 @@ test("cancelar · Eligiendo en un menú: ↑ en la última página vuelve a Escu
   assert.equal(t.s.menu, null);
 });
 
-test("cancelar · Confirmando: ↑ vuelve a elegir y se puede salir sin decir nada", () => {
+test("cancelar · Confirmando: ↑ trae otras (no confirma) y se puede salir sin decir nada", () => {
   const t = run([g("UP")], inConfirming());
   assert.equal(t.s.phase, "Selecting");
   assert.equal(t.s.highlighted, null);
+  assert.equal(t.s.page, 1); // la segunda página de respuestas
   const out = run([{ type: "CANCEL" }], t.s);
   assert.equal(out.s.phase, "Listening");
   assert.equal(out.effects.some((e) => e.type === "SPEAK"), false);
@@ -423,6 +424,65 @@ test("ayuda urgente por mirada: ↑ desde Escuchando en inicio y en Módulo 1, n
     assert.equal(s.phase, "Listening");
     assert.equal(reduce(s, g("UP"), ctx).state.menu, "quick_help");
   }
+});
+
+// ---------- fix/arriba ----------
+
+test("fix ↑ · Inicio: ↑ abre Ayuda urgente y dice la frase de ayuda en voz alta, sin red", () => {
+  const { s, effects } = run([g("UP")]);
+  assert.equal(s.phase, "Selecting");
+  assert.equal(s.menu, "quick_help");
+  assert.deepEqual(effects[0], { type: "SPEAK", text: HELP_CALL_TEXT, urgent: true });
+  // Sin red: nada que dependa del servidor o del LLM.
+  assert.equal(effects.some((e) => e.type === "GENERATE" || e.type === "LOAD_ACTIONS"), false);
+  // Y se puede precisar enseguida: elegir una frase y decirla.
+  const t = run([g("LEFT"), g("BLINK_LONG")], s);
+  assert.equal(t.s.phase, "Speaking");
+  assert.ok(t.effects.some((e) => e.type === "SPEAK" && e.urgent));
+});
+
+test("fix ↑ · Eligiendo con una tarjeta mirada: ↑ trae OTRAS respuestas nuevas, sin repetir", () => {
+  // Una sola página (2 respuestas): ↑ pide una tanda nueva aunque haya una tarjeta resaltada.
+  const s1 = inGenerating();
+  const two = answers.slice(0, 2);
+  const confirming = run([{ type: "OPTIONS_READY", requestId: s1.requestId, options: two }, g("LEFT")], s1).s;
+  assert.equal(confirming.phase, "Confirming");
+  const t = run([g("UP")], confirming);
+  assert.equal(t.s.phase, "Generating");
+  const gen = t.effects.find((e) => e.type === "GENERATE") as { rejected: string[] };
+  assert.deepEqual(gen.rejected, two.map((o) => o.label));
+  assert.equal(t.effects.some((e) => e.type === "SPEAK"), false);
+});
+
+test("fix ↑ · Eligiendo: si ya no hay más respuestas, ↑ vuelve a Escuchando (Módulo 1)", () => {
+  const s1 = run([g("UP")], inSelecting()).s; // página 2
+  const t = run([g("UP")], s1); // pide otras
+  assert.equal(t.s.phase, "Generating");
+  const empty = run([{ type: "OPTIONS_READY", requestId: t.s.requestId, options: [] }], t.s).s;
+  assert.equal(empty.phase, "Listening");
+  assert.equal(empty.mode, "conversation");
+  // En un menú fijo, ↑ en la última página (aun con una tarjeta mirada) también vuelve a Escuchando.
+  const pages = Math.ceil(FREQUENT.length / ctx.pageSize);
+  const last = run([g("LEFT"), g("RIGHT"), ...Array.from({ length: pages - 1 }, () => g("UP")), g("LEFT")]).s;
+  assert.equal(last.phase, "Confirming");
+  const out = run([g("UP")], last).s;
+  assert.equal(out.phase, "Listening");
+  assert.equal(out.mode, "conversation");
+});
+
+test("fix ↑ · conversación fluida: 3 preguntas seguidas, cada una vuelve sola a Escuchando", () => {
+  let s: CoreState = { ...initialState(), mode: "conversation" };
+  for (const q of ["¿Cómo estás?", "¿Querés un mate?", "¿Ponemos música?"]) {
+    const asked = run([{ type: "TRANSCRIPT", text: q, final: true }], s);
+    const gen = asked.effects.find((e) => e.type === "GENERATE") as { requestId: number };
+    const spoke = run([{ type: "OPTIONS_READY", requestId: gen.requestId, options: answers }, g("LEFT"), g("BLINK_LONG"), { type: "SPEECH_DONE" }], asked.s);
+    assert.equal(spoke.s.phase, "Completed");
+    assert.ok(spoke.effects.some((e) => e.type === "SCHEDULE_RESET"), "vuelve sola, sin otro gesto");
+    s = run([{ type: "RESET" }], spoke.s).s;
+    assert.equal(s.phase, "Listening");
+    assert.equal(s.mode, "conversation");
+  }
+  assert.equal(s.turns.length, 6);
 });
 
 // ---------- D3: modo demo ----------
