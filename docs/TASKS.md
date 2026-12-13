@@ -43,7 +43,9 @@ Depende de: nadie. Entrega a: Integrante 4 (eventos según `GestureEvent`).
 
 - [ ] **A2**: confirmar con una persona el signo de "horizontal" y medir 10 de 10 por gesto y ≤ 1 gesto falso en 2 minutos. Con menos de ~17 fps el límite de 60 ms no deja salir ningún gesto: medir fps primero.
 - [ ] **A1**: medir 25 fps en la notebook de la demo (`node scripts/ThinkPad.mjs` genera `docs/Prueba-ThinkPad.html`, que los mide) y mostrar las barras en el panel.
-- [ ] **A3, para cerrar**: probarla con una persona y comparar A2 antes y después. Mejoras en curso en `feat/calibracion` (barras en vivo, avisos visuales, umbrales mínimos), sin mergear.
+- [ ] **A3, para cerrar**: probar la calibración guiada (ya en `main`, dura unos 35 s) con una persona y comparar A2 antes y después.
+- [ ] **A3 · "arriba" débil**: si el umbral calculado queda por debajo de 0,15, la calibración pone el de fábrica (0,4). Los tests de eye-tracking usan 0,021 para UP: si ese es un valor medido, esa persona no llegaría a 0,4 y se queda sin "arriba" (ayuda rápida, otras, cancelar). Acordar un mínimo propio para `up`.
+- [ ] **A3 · cejas**: el respaldo "subir las cejas" está en la pantalla pero deshabilitado. Falta que `mediapipe-source.ts` mande `brow` (`browInnerUp`) en las señales y lo use como `up` cuando `loadUpSource()` dé `"brow"`.
 - [ ] **A4**: los 500 ms de espera están en `main` y con tests; falta probar con la cámara que al taparse la cara pausa la ejecución.
 - [ ] **A5**: el anillo ya usa el progreso del detector real (`onProgress`); falta verlo con una persona.
 - [ ] **A6, A7**: sin empezar.
@@ -56,7 +58,7 @@ Depende de: nadie. Entrega a: Integrante 4 (`IntentOption` SPEAK, voz).
 | --- | --- | --- | --- |
 | B1 | P0 | LLM real (`LLM_PROVIDER=openai`, compatible con /chat/completions) | 4 opciones en JSON, distintas en intención, en rioplatense; menos de 1,5 s en 8 de 10 pedidos |
 | B2 | P0 | Afinar `prompt.ts` con 20 preguntas reales (incluidas las de `DEMO.md`) | Ninguna opción inventa datos médicos; las 2 primeras son las más probables |
-| B3 | P0 | Voz a texto Web Speech es-AR con `VITE_TRANSCRIBER=webspeech` | Detecta fin de frase; no se transcribe a sí mismo mientras habla; ignora frases de 1 palabra |
+| B3 | P0 | Voz a texto Web Speech es-AR con `VITE_TRANSCRIBER=webspeech` | Detecta fin de frase; no se transcribe a sí mismo mientras habla; ignora frases de 1 palabra salvo que terminen en "?" |
 | B4 | P0 | Voz del navegador: elegir la mejor voz en español disponible en la notebook de la demo | Se entiende en el lugar, con ruido |
 | B5 | P1 | "Otras" con `rejected`: la segunda tanda no repite | Verificado con 5 preguntas |
 | B6 | P1 | Perfil de Juan completo (`profile.ts`) | Las respuestas suenan a él |
@@ -66,8 +68,9 @@ Depende de: nadie. Entrega a: Integrante 4 (`IntentOption` SPEAK, voz).
 
 - [ ] **B1**: medido con Gemini, 20 de 20 pedidos bajo 1,5 s. Falta cargar clave y modelo en el `.env` de la notebook de la demo y repetirlo ahí.
 - [ ] **B2**: prompt afinado con 20 preguntas reales. Falta que Juan o el equipo revisen las respuestas.
-- [ ] **B3**: ya no se escucha a sí mismo e ignora muletillas. Falta probarlo con micrófono y ruido. Acepta preguntas de 1 palabra ("¿Comiste?"), distinto del criterio: confirmar que el equipo está de acuerdo.
-- [ ] **B4**: elegir la voz en la notebook de la demo y escucharla en el lugar.
+- [ ] **B3**: ya no se escucha a sí mismo e ignora muletillas. Falta probarlo con micrófono y ruido.
+- [ ] **B3 · frases de 1 palabra** (decidido): aceptarlas si terminan en "?" ("¿Comiste?") e ignorar las sueltas sin signo. Hoy `speech-gate.ts` acepta todas salvo muletillas. Antes de cambiarlo, ver en Chrome si Web Speech manda el "?": si no lo manda, la regla descartaría también "¿Comiste?" hablado.
+- [ ] **B4**: elegir la voz en la notebook de la demo y escucharla en el lugar. La de Gemini ya está conectada: `TTS_PROVIDER=gemini` y `GEMINI_API_KEY` en `.env`; falta probarla con una clave real.
 - [ ] **B5**: filtra las opciones rechazadas; falta verificar con 5 preguntas.
 - [ ] **B6**: revisar con Juan el perfil de `profile.ts`.
 - [ ] **B7**: faltan voz clonada, clave, consentimiento escrito y medir los 0,3 s.
@@ -113,10 +116,9 @@ Depende de: todos (con mocks hasta que lleguen). Es quien integra y presenta.
 **Falta**
 
 - [ ] **D1**: el tag `contracts-v1` existe; falta que los 4 confirmen en el grupo.
-- [ ] **D2**: integradas `feat/eye-tracking`, `feat/product-core` y `feat/communication`. Faltan `feat/calibracion` y `feat/desktop-agent`.
-- [ ] **Voz de Gemini**: hoy `/api/health` no la informa y la app usa la del navegador. En `server/index.ts` va `tts: serverVoiceHealth(env)`, y en `.env.example` faltan `TTS_PROVIDER=gemini`, `GEMINI_API_KEY` y `VOICE_GENDER`.
+- [ ] **D2**: integradas `feat/eye-tracking`, `feat/product-core`, `feat/communication` y `feat/calibracion`. Falta `feat/desktop-agent`.
 - [ ] **D3, para cerrar**: comprobar en el proyector que se lee desde 4 metros.
-- [ ] **D5**: `DEMO.md` está en `main`; `PITCH.md` está en `feat/calibracion`, sin mergear. Faltan los 3 ensayos y el video de respaldo.
+- [ ] **D5**: `DEMO.md` y `PITCH.md` están en `main`. Faltan los 3 ensayos y el video de respaldo.
 - [ ] **D7**: anillo, ayuda rápida y portada del pitch en `main`; falta la revisión final en el proyector.
 
 ## Cómo integrar sin pisarse
