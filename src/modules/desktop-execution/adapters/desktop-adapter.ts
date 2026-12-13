@@ -40,6 +40,19 @@ export interface DesktopAdapter {
   mediaState(): Promise<MediaState | null>;
   /** Trae al frente la ventana cuyo título empieza con `title`. */
   focusWindow(title: string): Promise<boolean>;
+  /** Nombres (sin extensión) de las pistas de audio de `root`: así se reconoce la música propia al verificar. */
+  listTracks(root: string): Promise<string[]>;
+}
+
+const AUDIO = /\.(wav|mp3|m4a|flac|ogg|wma)$/i;
+
+async function listTrackNames(base: string, root: string): Promise<string[]> {
+  try {
+    const entries = await readdir(resolveInside(base, root), { withFileTypes: true });
+    return entries.filter((e) => e.isFile() && AUDIO.test(e.name)).map((e) => e.name.replace(AUDIO, ""));
+  } catch {
+    return [];
+  }
 }
 
 export interface MediaState {
@@ -329,6 +342,10 @@ export class NodeDesktopAdapter implements DesktopAdapter {
     }
   }
 
+  listTracks(root: string): Promise<string[]> {
+    return listTrackNames(this.opts.filesRoot ?? REPO_ROOT, root);
+  }
+
   async focusWindow(title: string): Promise<boolean> {
     if (this.platform !== "win32") return false;
     try {
@@ -398,12 +415,18 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   async playMedia(root: string, file: string): Promise<void> {
     const path = resolveInside(this.opts.filesRoot ?? REPO_ROOT, root, file);
     this.played.push(file);
-    this.simulatedMedia = { status: "Playing", title: file };
+    // Como el reproductor de Windows: el título es el nombre de la primera pista de la carpeta.
+    const first = (await this.listTracks(root)).sort()[0] ?? file;
+    this.simulatedMedia = { status: "Playing", title: first };
     console.log("[desktop:dry-run] reproduciría", path);
   }
 
   async mediaState(): Promise<MediaState | null> {
     return this.simulatedMedia;
+  }
+
+  listTracks(root: string): Promise<string[]> {
+    return listTrackNames(this.opts.filesRoot ?? REPO_ROOT, root);
   }
 
   async focusWindow(title: string): Promise<boolean> {

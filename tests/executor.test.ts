@@ -656,3 +656,22 @@ test("fotos (visor): si Jev duda, la selección trae 2 opciones para que la pers
   assert.deepEqual(sel?.options?.map((o) => o.albumId), ["bariloche-2023", "mar-del-plata-2024"]);
   assert.equal(sel?.remaining, 1);
 });
+
+test("música: si ya sonaba otra cosa (un video), no cuenta como éxito", async () => {
+  class OtherPlaying extends DryRunDesktopAdapter {
+    override async mediaState() {
+      return { status: "Playing", title: "Un video de YouTube" };
+    }
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyTimeoutMs: 30 }, new OtherPlaying("win32"));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, false);
+  assert.match(events.at(-1)?.result?.detail ?? "", /no se pudo confirmar/);
+});
+
+test("música: reconoce las pistas de la carpeta del perfil por su nombre", async () => {
+  const tracks = await new DryRunDesktopAdapter("win32").listTracks("data/demo-musica");
+  assert.ok(tracks.includes("01-melodia-tranquila") && tracks.length === 3);
+});
