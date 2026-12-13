@@ -1,0 +1,56 @@
+# Jev y escritorio: notas reales (Integrante 3)
+
+Qué está verificado, qué falta y cómo se prueba. Si algo no coincide con el código, manda el código.
+
+## Qué hace Jev por la persona
+
+La persona decide **qué** quiere con los ojos. Jev decide **cómo** y **qué mostrar primero**, para que haga falta menos gestos:
+
+1. **Ordena las acciones** (`/api/actions/options`): con 2 opciones visibles, cada "otras" cuesta gestos. Jev suma su probabilidad al historial.
+2. **Concreta la intención** cuando la tarea no trae `actionId`: elige del catálogo con `choice`. Con confianza baja no ejecuta (`LOW_CONFIDENCE`).
+3. **Segunda opinión de seguridad** con `noul`. El catálogo es la regla dura.
+
+## API (verificado en docs.typesafe.ai/api)
+
+- `POST https://api.typesafe.ai/v1/systemone`, `Authorization: Bearer <clave>`. Cuerpo: `{ model, state, questions, assets? }`.
+- Preguntas: `choice` (1 a 255 criterios), `noul` (probabilidad de verdadero), `score` (1 a 10 niveles), `box` (ubica algo en una imagen; requiere `TypeSafe-Danger-Zone-Images: true` y modelo de visión).
+- Modelos: `GET /v1/models`. `jev-latest` aparece en los ejemplos de la doc; **confirmarlo con la sonda**.
+- No documentado: latencia, rate limits, tamaño máximo del estado.
+
+## Latencias (C1)
+
+Pendiente: no hay clave en la notebook de desarrollo. Para medir:
+
+```bash
+npx tsx src/modules/desktop-execution/providers/jev-probe.ts 5
+```
+
+| Fecha | Máquina | Modelo | choice p50 / máx | noul p50 / máx | Aciertos |
+| --- | --- | --- | --- | --- | --- |
+| — | — | — | — | — | — |
+
+En el servidor cada llamada también queda en el log: `[jev] choice 142 ms`.
+
+## Escritorio en Windows (C2–C4), probado en Windows 11
+
+| Acción | Cómo abre | Cómo se verifica | Resultado |
+| --- | --- | --- | --- |
+| Poner música | `Start-Process chrome --new-window <url>` (PowerShell, URL por variable de entorno) | Aparece una ventana **nueva** con "Spotify" en el título (UI Automation) | 5 de 5; ventana detectada a los 1,4 a 2,9 s |
+| Noticias de Racing | Igual | Título con "Racing" | OK (antes fallaba: `cmd` cortaba la URL en `&`) |
+| Calculadora | `Start-Process calc` | Proceso `CalculatorApp.exe` | OK |
+| Escribir una nota | `Start-Process notepad` | Proceso `notepad.exe` | OK (antes se colgaba 8 s: el Bloc de notas de Windows 11 hereda los pipes) |
+
+- **Ventana nueva, nunca pestaña nueva:** si Spotify abre en la ventana de la app, Chrome frena la pestaña oculta y MediaPipe deja de ver gestos. Navegador configurable con `DESKTOP_BROWSER` (default `chrome`); si falla, abre el navegador predeterminado.
+- La verificación de apps es por **presencia** del proceso: si el Bloc de notas ya estaba abierto, da `verified: true` igual.
+- El tiempo reportado es hasta **detectar** la ventana. Cada lectura de ventanas tarda ~0,9 s (PowerShell + UI Automation), así que la apertura real es antes.
+
+## Ejecutor (C3)
+
+- Checkpoint de pausa y cancelación **después de cada consulta a Jev**: ↑ mientras Jev piensa no abre nada.
+- Límite de tiempo activo por tarea: 20 s (`TIMEOUT`). Las pausas (cara tapada) no cuentan.
+- Si Jev no responde y la acción vino del catálogo, se ejecuta igual y la traza lo dice. Si la acción la eligió Jev, falla (`PROVIDER_ERROR`): no se adivina.
+
+## Pendientes y avisos para el equipo
+
+- `ThinkPad.mjs` obliga a usar dry-run: con ese lanzador no se abre nada de verdad. Para la demo real: `npm run dev` con `DESKTOP_DRY_RUN=false`, o agregarle un modo real (Integrante 4).
+- Spotify Web sin sesión iniciada no reproduce: dejar Chrome logueado en la ThinkPad.
