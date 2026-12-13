@@ -82,7 +82,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
 }
 .app.demo { cursor: none; }
@@ -396,3 +396,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 .module .label { font-size: var(--option-size); }
 .module .tag { font-size: var(--f2); }
 .module:hover { background: var(--surface-2); }
+
+/* Solo diálogo: una línea chica abajo con los gestos de esta pantalla. Ocupa su fila: no tapa nada. */
+.gesture-line { min-height: 1.5em; padding: 0 var(--s5) var(--s2); font-size: var(--f2); color: var(--text-2); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

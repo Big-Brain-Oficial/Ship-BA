@@ -558,6 +558,14 @@ test("solo diálogo · después de hablar vuelve solo a Escuchando; el parpadeo 
   assert.ok(help.effects.some((e) => e.type === "SCHEDULE_RESET"));
 });
 
+test("solo diálogo · línea de gestos: dice lo que se puede hacer en cada pantalla", async () => {
+  const { gestureHint } = await import("../src/components/gesture-hints.ts");
+  assert.equal(gestureHint("Listening", { blinkPause: false }), "↑ ayuda urgente");
+  assert.equal(gestureHint("Selecting", { blinkPause: false }), "← → elegir · ↑ otras");
+  assert.equal(gestureHint("Confirming", { blinkPause: false }), "← → cambiar · parpadeo largo: decir · ↑ atrás");
+  assert.equal(gestureHint("Speaking", { blinkPause: false }), "↑ callar");
+});
+
 // ---------- D3: modo demo ----------
 
 test("modo demo: se activa con ?demo y se apaga con ?demo=0", () => {
