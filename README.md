@@ -3,7 +3,7 @@
 Comunicador por mirada para personas con ELA. Con 4 gestos de ojos (izquierda, derecha, arriba y parpadeo largo) la persona:
 
 1. **Responde hablando.** La notebook escucha lo que le preguntan, un LLM propone respuestas completas, la persona elige con la mirada y la respuesta se dice en voz alta (voz genérica o clonada).
-2. **Actúa en la compu.** Elige una acción (poner música, abrir WhatsApp…) que un motor de elección ordena según lo que repite, la confirma y el servidor local la ejecuta. Solo hay acciones de una lista cerrada, y se pueden pausar y cancelar. La verificación con Jev (TypeSafe) está programada pero hoy corre simulada: falta una clave válida.
+2. **Actúa en la compu.** Elige una acción (poner música, abrir WhatsApp…) que un motor de elección ordena según lo que repite, la confirma y el servidor local la ejecuta. Solo hay acciones de una lista cerrada, y se pueden pausar y cancelar. El orden y el filtro de seguridad hoy salen de reglas locales, sin IA.
 
 Además, la **ayuda rápida** (me duele, me falta el aire, llamá a alguien…) siempre está a un gesto y a un clic, y funciona sin internet.
 

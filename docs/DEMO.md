@@ -1,26 +1,26 @@
 # Demo (90 s)
 
-Lo que el jurado tiene que ver: una persona que no puede hablar **responde una pregunta que elige el jurado** y después **hace algo sola en la compu**, todo con los ojos.
+Lo que el jurado tiene que ver: una persona que no puede hablar **responde las preguntas que elige el jurado** y **pide ayuda sola**, todo con los ojos. La demo es solo el diálogo.
 
 ## Guion
 
 | Tiempo | Qué pasa | Qué se dice |
 | --- | --- | --- |
-| 0–15 s | Pantalla de inicio, con los dos módulos | "Con ELA avanzada solo movés los ojos. Con un comunicador por mirada escribís 8 a 10 palabras por minuto; hablando, más de 150." |
-| 15–25 s | Juan frente a la cámara. No hace falta que elija: la pregunta abre sola Conversar | "Juan no puede hablar. Jurado: háganle cualquier pregunta." |
-| 25–45 s | Pregunta del jurado → 2 opciones → Juan mira a un lado → parpadeo largo → la notebook responde | (silencio: que se escuche la respuesta) |
-| 45–55 s | Segunda pregunta; Juan mira arriba y pide otras | "Siempre puede pedir otras: la IA propone, Juan decide." |
-| 55–75 s | ← inicio, → "Usar mi compu", "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música en la compu y la pantalla vuelve sola al comunicador | "Y no solo habla: también hace. Solo acciones de una lista cerrada, y nada pasa sin que Juan confirme." |
-| 75–85 s | ↑ desde el inicio: se abre la ayuda urgente | "Las urgencias no dependen de internet ni de la IA." |
-| 85–90 s | Cierre | "Pasamos de deletrear a conversar, y de pedir a hacer." |
+| 0–15 s | Pantalla de inicio. Micrófono en pausa (`M`) | "Con ELA avanzada solo movés los ojos. Con un comunicador por mirada escribís 8 a 10 palabras por minuto; hablando, más de 150." |
+| 15–25 s | Juan frente a la cámara. `M`: el micrófono queda escuchando | "Juan no puede hablar. Jurado: háganle cualquier pregunta." |
+| 25–35 s | Pregunta del jurado → aparecen 2 respuestas | (silencio) |
+| 35–45 s | Juan mira arriba → aparecen **otras** respuestas | "Si ninguna le sirve, pide otras: la IA propone, Juan decide." |
+| 45–60 s | Mira una respuesta y queda marcada → parpadeo largo → la notebook la dice | (silencio: que se escuche la respuesta) |
+| 60–70 s | La pantalla vuelve sola a escuchar. Segunda pregunta, si hay tiempo | "Y la charla sigue, sin tocar nada." |
+| 70–85 s | ↑ ayuda urgente: se abre y la frase se oye en voz alta | "Las urgencias están a un gesto y no dependen de internet ni de la IA." |
+| 85–90 s | Cierre | "Pasamos de deletrear a conversar." |
 
 ## Checklist 30 minutos antes
 
 - [ ] Notebook enchufada; Chrome actualizado; permisos de cámara y micrófono dados.
-- [ ] `.env` con claves reales; `npm run dev`; `/api/health` sin mocks (o los mocks que queden, asumidos).
-- [ ] En `.env`: `VITE_GESTURE_SOURCE=mediapipe` y `VITE_TRANSCRIBER=webspeech` (con `text` el micrófono está apagado y la pregunta hay que escribirla). Reiniciar `npm run dev` y hacer una pregunta hablada.
-- [ ] `DESKTOP_DRY_RUN=false` y "Poner música" probada 2 veces en esta notebook. No hace falta Spotify ni internet: suena `data/demo-musica/`.
-- [ ] Después del último ensayo: cerrar el reproductor y mover `data/action-history.jsonl` a otra carpeta. Si no, por 2 h el menú arranca con "Pausar o seguir" y "Poner música" no aparece primera.
+- [ ] `.env` con la clave del LLM. Abrir con el acceso directo "Hablar con los ojos" y sin `npm run dev` corriendo.
+- [ ] En `.env`: `VITE_GESTURE_SOURCE=mediapipe` y `VITE_TRANSCRIBER=webspeech` (con `text` el micrófono está apagado y la pregunta hay que escribirla). Cerrar y abrir la app, y hacer una pregunta hablada.
+- [ ] Sonido de Windows prendido (no en mudo) y por los parlantes que se van a usar.
 - [ ] Luz de frente a Juan (aro o lámpara); nada de ventana atrás.
 - [ ] Calibración hecha con Juan en la silla de la demo.
 - [ ] Micrófono en pausa (`M`) hasta la pregunta del jurado: cualquier charla cerca se toma como pregunta y mueve la pantalla. `M` otra vez para escuchar.
@@ -55,7 +55,6 @@ Si la cámara no arranca (permiso, otra app usándola), la app igual levanta con
 | Wifi | Hotspot del celular |
 | LLM lento | A los 1,8 s se suma el modelo de respaldo; a los 3,5 s aparecen respuestas fijas solas |
 | Voz clonada | Cae sola a la voz del navegador |
-| La tarea real | `DESKTOP_ENABLED=false`: el comunicador sigue igual; se cuenta el módulo 2 con el video |
 | Todo | Video de la demo |
 
 ## Preguntas probables del jurado
