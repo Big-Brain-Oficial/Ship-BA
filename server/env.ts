@@ -14,7 +14,8 @@ export const env = {
     baseUrl: str("LLM_BASE_URL", "https://api.openai.com/v1"),
     apiKey: str("LLM_API_KEY"),
     model: str("LLM_MODEL"),
-    timeoutMs: num("LLM_TIMEOUT_MS", 3000),
+    fallbackModel: str("LLM_FALLBACK_MODEL"),
+    timeoutMs: num("LLM_TIMEOUT_MS", 4000),
   },
   tts: {
     provider: str("TTS_PROVIDER", "browser") as "browser" | "elevenlabs",

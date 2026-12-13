@@ -50,16 +50,18 @@ export function communicationRoutes(env: ServerEnv): Route[] {
         let provider: SuggestResponse["provider"] = "fallback";
         let texts = FALLBACK;
         let note = "";
+        let model = env.llm.model;
         try {
           const r = await suggestTexts(ctx, env.llm);
           texts = r.texts;
           provider = r.provider;
+          model = r.model ?? model;
         } catch (err) {
           note = ` · motivo: ${(err as Error).message}`;
         }
         const latencyMs = Date.now() - started;
         const log = provider === "fallback" ? console.warn : console.info;
-        log(`[suggest] ${provider} ${env.llm.model || "-"} ${latencyMs} ms · "${ctx.transcript.slice(0, 60)}"${note}`);
+        log(`[suggest] ${provider} ${model || "-"} ${latencyMs} ms · "${ctx.transcript.slice(0, 60)}"${note}`);
 
         const stamp = Date.now().toString(36);
         const options: IntentOption[] = texts.map((text, i) => ({

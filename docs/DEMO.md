@@ -51,7 +51,7 @@ Si la cámara no arranca (permiso, otra app usándola), la app igual levanta con
 | Seguimiento ocular | Un integrante fuera de cámara usa las flechas y Espacio (respaldo de teclado, activo siempre) |
 | La app queda trabada en una fase | `↑`; si no alcanza, `H` → panel y recargar la página |
 | Wifi | Hotspot del celular |
-| LLM lento | A los 3 s aparecen respuestas fijas solas |
+| LLM lento | A los 1,8 s se suma el modelo de respaldo; a los 3,5 s aparecen respuestas fijas solas |
 | Voz clonada | Cae sola a la voz del navegador |
 | Jev o la tarea real | `DESKTOP_ENABLED=false`: el comunicador sigue igual; se cuenta el módulo 2 con el video |
 | Todo | Video de la demo |
