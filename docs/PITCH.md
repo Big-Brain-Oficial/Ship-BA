@@ -53,7 +53,7 @@ No. La IA solo propone. No se dice nada sin que Juan lo confirme con un parpadeo
 Jev devuelve decisiones tipadas con una probabilidad, no texto libre. El código decide con umbrales: si la confianza es baja, no ejecuta. Y solo puede elegir acciones de un catálogo cerrado, locales y reversibles: nunca borra, ni envía mensajes, ni paga.
 
 **¿Cuál es el modelo de negocio?**
-*[Completar con lo que acuerde el equipo antes de las 18:00; no improvisar números.]* Una línea posible: el comunicador es gratis para la persona, y se cobra a instituciones como obras sociales, clínicas de rehabilitación o fundaciones de ELA, por licencia y acompañamiento en la instalación. Funciona con una notebook y una webcam común, sin hardware especial.
+Para las familias es gratis. Cobramos licencias a centros de rehabilitación y fonoaudiólogas, y con el Certificado Único de Discapacidad lo cubren las obras sociales y prepagas por la Ley 24.901. A futuro, licencia por cama en terapia intensiva, para que los pacientes intubados también puedan comunicarse.
 
 **¿Qué pasa si se cansa o se tapa la cara?**
 Si deja de verse la cara, la tarea en curso se pausa sola, y un parpadeo largo la reanuda. Mirar arriba siempre cancela. Además, la calibración se repite en 20 segundos cuando cambian la luz o la postura.
