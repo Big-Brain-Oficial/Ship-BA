@@ -11,6 +11,8 @@ import { HarnessPanel } from "./HarnessPanel.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
 import { DEMO } from "./demo-mode.ts";
 import { MetricsBadge } from "./MetricsBadge.tsx";
+import { GestureProgress, useGestureProgress } from "./GestureProgress.tsx";
+import { ringTarget } from "./gesture-progress.ts";
 import { CalibrationScreen } from "./CalibrationScreen.tsx";
 import type { MediaPipeGestureSource } from "../modules/eye-tracking/mediapipe-source.ts";
 import type { Thresholds } from "../modules/eye-tracking/index.ts";
@@ -65,12 +67,17 @@ export function App({ runtime }: { runtime: Runtime }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [calibratable]);
 
+  const progress = useGestureProgress(runtime.gestures);
   const opts = visibleOptions(s, config.pageSize);
+  const highlightedSide = s.highlighted === null ? null : s.highlighted % config.pageSize === 0 ? "left" : "right";
+  const ring = ringTarget(progress, s.phase, highlightedSide);
+  const ringOn = (t: "left" | "right" | "up") => (ring === t ? <GestureProgress {...progress} /> : null);
+  const urgentSpeech = s.phase === "Speaking" && Boolean(s.confirmed?.option.urgent);
   const pages = Math.ceil(s.options.length / config.pageSize);
   const spoken = s.confirmed?.option.kind === "SPEAK" ? s.confirmed.option.payload.text : "";
 
   return (
-    <div className={`app phase-${s.phase} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
+    <div className={`app phase-${s.phase} menu-${s.menu ?? "none"} ${urgentSpeech ? "urgent-speech" : ""} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
       {/* Calibración (tecla C): capa a pantalla completa encima de todo. */}
       {calibrating && calibratable && (
         <CalibrationScreen
@@ -96,9 +103,9 @@ export function App({ runtime }: { runtime: Runtime }) {
               <div className="pulse" />
               <p className="partial">{s.partialTranscript || "Escuchando la conversación…"}</p>
             </div>
-            <div className="hint hint-up">↑ Ayuda rápida</div>
-            <div className="hint hint-left">← Hacer algo en la compu</div>
-            <div className="hint hint-right">Frases rápidas →</div>
+            <div className="hint hint-up">↑ Ayuda rápida{ringOn("up")}</div>
+            <div className="hint hint-left">← Hacer algo en la compu{ringOn("left")}</div>
+            <div className="hint hint-right">Frases rápidas →{ringOn("right")}</div>
           </section>
         )}
 
@@ -110,6 +117,7 @@ export function App({ runtime }: { runtime: Runtime }) {
             </h2>
             <div className="more">
               ↑ {s.phase === "Confirming" ? "volver" : pages > s.page + 1 || s.menu === "answers" ? "otras" : "salir"}
+              {ringOn("up")}
             </div>
             <OptionCards
               loading={s.phase === "Generating"}
@@ -117,12 +125,15 @@ export function App({ runtime }: { runtime: Runtime }) {
               highlightedId={s.highlighted !== null ? s.options[s.highlighted]?.id ?? null : null}
               confirming={s.phase === "Confirming"}
               onPick={(id) => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" })}
+              progress={progress}
+              ringSide={ring === "left" || ring === "right" ? ring : null}
             />
           </section>
         )}
 
         {s.phase === "Speaking" && (
-          <section className="speaking">
+          <section className={`speaking ${urgentSpeech ? "urgent" : ""}`}>
+            {urgentSpeech && <p className="urgent-tag">Aviso urgente</p>}
             <div className="wave">
               <i /><i /><i /><i /><i />
             </div>
