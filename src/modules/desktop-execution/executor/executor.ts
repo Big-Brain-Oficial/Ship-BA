@@ -147,8 +147,9 @@ export class TaskExecutor {
       if (!action) throw new TaskFailure("NOT_ALLOWED", "La acción no está en el catálogo permitido");
       const act = action;
 
-      // Foto de las ventanas antes de abrir, en paralelo con Jev (no suma latencia).
-      const windowsBefore = act.verifyWindow ? d.adapter.windowTitles().catch(() => [] as string[]) : Promise.resolve([] as string[]);
+      // Foto de las ventanas antes de abrir: arranca en paralelo con Jev y se espera antes de abrir
+      // (si terminara después, contaría la ventana nueva y la verificación fallaría).
+      const windowsBeforeP = act.verifyWindow ? d.adapter.windowTitles().catch(() => [] as string[]) : Promise.resolve([] as string[]);
 
       // 2. Filtro de seguridad: el catálogo es la regla; Jev es una segunda opinión.
       const operation = describeOperation(act);
@@ -177,9 +178,10 @@ export class TaskExecutor {
       }
 
       // 3. Ejecutar con puntos de control (pausa / cancelación / tiempo).
+      const windowsBefore = await this.withDeadline(rec, windowsBeforeP);
       const steps: { operation: string; run: () => Promise<StepResult | void> }[] = [
         { operation, run: () => d.adapter.open(act.op) },
-        { operation: "Verificar que quedó abierta", run: async () => this.verify(rec, act, await windowsBefore) },
+        { operation: "Verificar que quedó abierta", run: async () => this.verify(rec, act, windowsBefore) },
       ];
       const maxSteps = d.maxSteps ?? EXECUTOR_DEFAULTS.maxSteps;
       if (steps.length > maxSteps) throw new TaskFailure("NOT_ALLOWED", "La tarea supera el límite de pasos");

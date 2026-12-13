@@ -271,3 +271,19 @@ test("las pausas no consumen el límite de tiempo (cara tapada un rato)", async 
   executor.resume("t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
 });
+
+test("la foto de ventanas 'antes' termina antes de abrir (si no, la ventana nueva contaría como vieja)", async () => {
+  // Simula la lectura real: tarda y devuelve las ventanas que existen al TERMINAR.
+  class SlowSnapshot extends DryRunDesktopAdapter {
+    calls = 0;
+    override async windowTitles(): Promise<string[]> {
+      if (this.calls++ === 0) await new Promise((r) => setTimeout(r, 40));
+      return super.windowTitles();
+    }
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 100 }, new SlowSnapshot("win32"));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, true);
+});
