@@ -82,7 +82,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
 }
 .app.demo { cursor: none; }
@@ -90,6 +90,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 
 /* Barra superior: estado a la izquierda, métricas y cámara chica a la derecha. */
 .topbar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--s3);
@@ -111,39 +112,36 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 .topbar > span:last-child { font-size: var(--f1); color: var(--text-3); }
 .camera { display: block; width: var(--camera-w); aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r1); transform: scaleX(-1); background: var(--surface); }
 
-/* Escenario: el contenido de cada fase. */
-.stage { min-height: 0; display: grid; padding: 0 var(--s5); }
-.stage > section { min-height: 0; }
-
-/* Barra inferior: ayuda rápida. Ámbar porque son urgencias. */
-.quickhelp {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s2);
-  padding: var(--s2) var(--s5) var(--s3);
-  border-top: 1px solid var(--line);
-}
-.qh-title { font-size: var(--f1); font-weight: var(--w-medium); color: var(--warn); margin-right: var(--s1); white-space: nowrap; }
-.quickhelp button {
+/* Ayuda urgente: recordatorio chico y fijo, centrado arriba (↑). Ámbar porque es urgencia. */
+.urgent-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   font-size: var(--f2);
   font-weight: var(--w-medium);
   color: var(--warn);
-  background: var(--surface);
+  background: transparent;
   border: 0;
   border-radius: var(--r1);
   padding: var(--s1) var(--s2);
   white-space: nowrap;
-  transition: background-color var(--t) var(--ease);
 }
-.quickhelp button:hover { background: var(--warn-soft); }
+.urgent-hint .dir { color: var(--warn); }
+.urgent-hint.dim { opacity: 0.55; }
+.urgent-hint:hover { background: var(--warn-soft); opacity: 1; }
+.urgent-hint .gesture-progress rect { rx: calc(var(--r1) - 3px); stroke-width: 4px; }
+
+/* Escenario: el contenido de cada fase. */
+.stage { min-height: 0; display: grid; padding: 0 var(--s5); }
+.stage > section { min-height: 0; }
 
 /* ---------- Escuchando: calmo ---------- */
 .home {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: ". up ." "left center right";
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "left center right";
   align-items: center;
   gap: var(--s3);
   padding-bottom: var(--s5);
@@ -156,8 +154,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
   border-radius: var(--r1);
   white-space: nowrap;
 }
-.hint-up { grid-area: up; justify-self: center; color: var(--warn); }
-.hint-up .dir { color: var(--warn); }
 .hint-left { grid-area: left; justify-self: start; margin-left: calc(-1 * var(--s3)); }
 .hint-right { grid-area: right; justify-self: end; margin-right: calc(-1 * var(--s3)); }
 .listening { grid-area: center; justify-self: center; text-align: center; }
@@ -347,14 +343,13 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 /* ---------- Inicio: dos módulos ---------- */
 .start {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: var(--s3);
   padding-bottom: var(--s5);
 }
 .start-title { font-size: var(--f4); font-weight: var(--w-bold); line-height: 1.15; }
-.start-up { grid-area: auto; justify-self: center; }
 .modules { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); width: 100%; min-height: 0; }
 .module .module-num { font-size: var(--f2); font-weight: var(--w-medium); color: var(--accent); }
 .module .label { font-size: var(--option-size); }

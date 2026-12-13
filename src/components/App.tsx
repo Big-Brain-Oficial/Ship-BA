@@ -5,7 +5,6 @@ import { visibleOptions, type AppMode } from "../modules/core/index.ts";
 import { config } from "../config/index.ts";
 import { useCoreState } from "./useCoreState.ts";
 import { OptionCards } from "./OptionCards.tsx";
-import { QuickHelpBar } from "./QuickHelpBar.tsx";
 import { ExecutionPanel } from "./ExecutionPanel.tsx";
 import { HarnessPanel } from "./HarnessPanel.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
@@ -35,7 +34,7 @@ const PHASE_LABEL: Record<string, string> = {
 
 const MENU_TITLE: Record<string, string> = {
   answers: "Te preguntaron",
-  quick_help: "Ayuda rápida",
+  quick_help: "Ayuda urgente",
   frequent: "Frases rápidas",
   actions: "¿Qué hacemos en la compu?",
 };
@@ -92,9 +91,13 @@ export function App({ runtime }: { runtime: Runtime }) {
   const pick = (id: string): void => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" });
   const go = (mode: AppMode): void => runtime.orch.dispatch({ type: "GO", mode });
   const atHome = s.phase === "Listening" && s.mode === "home";
+  // ↑ abre la ayuda urgente desde Escuchando (inicio o Módulo 1). En otras fases ↑ vuelve o cancela.
+  const upIsHelp = s.phase === "Listening";
+  const helpOpen = s.menu === "quick_help" && (s.phase === "Selecting" || s.phase === "Confirming");
+  const openHelp = (): void => runtime.orch.dispatch({ type: "OPEN_MENU", menu: "quick_help" });
   const lastPage = pages <= s.page + 1;
 
-  // Tres zonas fijas que nunca se pisan: barra superior, escenario y ayuda rápida.
+  // Dos zonas fijas que nunca se pisan: barra superior (con el recordatorio de ayuda urgente) y escenario.
   // Splash, calibración y el cajón de desarrollo (H) se superponen sin mover el layout.
   return (
     <div className={`app phase-${s.phase} mode-${s.mode} menu-${s.menu ?? "none"} ${urgentSpeech ? "urgent-speech" : ""} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
@@ -104,6 +107,12 @@ export function App({ runtime }: { runtime: Runtime }) {
           <span className="status-label">{atHome ? "Inicio" : s.phase === "Listening" && paused ? "Escucha en pausa" : PHASE_LABEL[s.phase]}</span>
           {s.faceLost && <span className="status-face">No te veo</span>}
         </div>
+        {!helpOpen && (
+          <button className={`urgent-hint ${upIsHelp ? "" : "dim"}`} onClick={openHelp} aria-label="Ayuda urgente">
+            <span className="dir">↑</span> Ayuda urgente
+            {upIsHelp && ringOn("up")}
+          </button>
+        )}
         {(DEMO || !harness) && <MetricsBadge metrics={runtime.orch.metrics} />}
         <CameraPreview gestures={runtime.gestures} />
       </header>
@@ -111,9 +120,6 @@ export function App({ runtime }: { runtime: Runtime }) {
       <main className="stage">
         {atHome && (
           <section className="start">
-            <div className="hint hint-up start-up">
-              <span className="dir">↑</span> Ayuda urgente{ringOn("up")}
-            </div>
             <h1 className="start-title">¿Qué querés hacer?</h1>
             <div className="modules">
               <button className="card module side-left" onClick={() => go("conversation")}>
@@ -136,9 +142,6 @@ export function App({ runtime }: { runtime: Runtime }) {
 
         {s.phase === "Listening" && s.mode === "conversation" && (
           <section className="home">
-            <div className="hint hint-up">
-              <span className="dir">↑</span> Ayuda rápida{ringOn("up")}
-            </div>
             <div className="hint hint-left">
               <span className="dir">←</span> Volver al inicio{ringOn("left")}
             </div>
@@ -209,8 +212,6 @@ export function App({ runtime }: { runtime: Runtime }) {
           </section>
         )}
       </main>
-
-      <QuickHelpBar onPick={pick} />
 
       {harness && <HarnessPanel runtime={runtime} state={s} onClose={() => setHarness(false)} />}
       {splash && <SplashScreen gestures={runtime.gestures} onDismiss={closeSplash} />}
