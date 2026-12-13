@@ -181,6 +181,13 @@ export class Orchestrator {
       if (fx.type === "GENERATE" || fx.type === "LOAD_ACTIONS") {
         this.dispatch({ type: "OPTIONS_FAILED", requestId: fx.requestId, message });
       }
+      // Si la tarea ni siquiera arrancó (servidor caído), no quedarse trabado en Executing.
+      if (fx.type === "RUN_TASK") {
+        this.dispatch({
+          type: "EXECUTION",
+          event: { taskId: fx.task.taskId, status: "FAILED", progress: 0, message: "No pude hacerlo en la compu", error: { code: "OS_ERROR", message }, timestamp: this.now() },
+        });
+      }
     }
   }
 

@@ -7,7 +7,7 @@
 //   Selecting : ← / → resalta opción · ↑ otras (siguiente página; en respuestas, pide nuevas)
 //   Confirming: parpadeo largo confirma · ← / → cambia · ↑ vuelve
 //   Speaking  : ↑ corta la voz
-//   Executing : ↑ cancela · cara perdida pausa · parpadeo largo reanuda
+//   Executing : ↑ cancela en el acto (no espera al servidor) · cara perdida pausa · parpadeo largo reanuda
 //   Completed / Cancelled / Error: cualquier gesto vuelve a Listening
 
 import type {
@@ -133,7 +133,7 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
 
   if (ev.type === "CANCEL") {
     if (s.phase === "Speaking") return { state: { ...s, phase: "Cancelled" }, effects: [{ type: "CANCEL_SPEECH" }, reset(ctx)] };
-    if (s.phase === "Executing" && s.taskId) return { state: s, effects: [{ type: "CANCEL_TASK", taskId: s.taskId }] };
+    if (s.phase === "Executing" && s.taskId) return cancelTask(s, ctx);
     return none(toListening(s));
   }
 
@@ -233,7 +233,7 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
       return none(st);
 
     case "Executing":
-      if (g === "UP" && st.taskId) return { state: st, effects: [{ type: "CANCEL_TASK", taskId: st.taskId }] };
+      if (g === "UP" && st.taskId) return cancelTask(st, ctx);
       if (g === "BLINK_LONG" && st.taskId && st.execution?.status === "PAUSED") {
         return { state: st, effects: [{ type: "RESUME_TASK", taskId: st.taskId }] };
       }
@@ -291,6 +291,16 @@ function confirm(s: CoreState, option: IntentOption, by: ConfirmedIntent["confir
   return {
     state: { ...s, phase: "Executing", confirmed, taskId: task.taskId, execution: null, decision: null },
     effects: [{ type: "RUN_TASK", task }],
+  };
+}
+
+/** Cancela en el acto: no se espera el CANCELLED del servidor (puede no llegar nunca).
+ *  Se suelta el taskId para que los eventos tardíos de esa tarea se ignoren. */
+function cancelTask(s: CoreState, ctx: ReducerContext): Transition {
+  const taskId = s.taskId!;
+  return {
+    state: { ...s, phase: "Cancelled", taskId: null },
+    effects: [{ type: "CANCEL_TASK", taskId }, reset(ctx)],
   };
 }
 

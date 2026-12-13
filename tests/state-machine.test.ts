@@ -114,11 +114,146 @@ test("durante la ejecución: cara perdida pausa, parpadeo reanuda, ↑ cancela",
   t = reduce(s, g("BLINK_LONG"), ctx);
   assert.deepEqual(t.effects, [{ type: "RESUME_TASK", taskId: "task-1" }]);
   t = reduce(s, g("UP"), ctx);
-  assert.deepEqual(t.effects, [{ type: "CANCEL_TASK", taskId: "task-1" }]);
+  assert.equal(t.state.phase, "Cancelled");
+  assert.ok(t.effects.some((e) => e.type === "CANCEL_TASK" && e.taskId === "task-1"));
 });
 
 test("con el escritorio apagado, ← no rompe: muestra error y vuelve", () => {
   const t = reduce(initialState(), g("LEFT"), { ...ctx, desktopEnabled: false });
   assert.equal(t.state.phase, "Error");
   assert.ok(t.effects.some((e) => e.type === "SCHEDULE_RESET"));
+});
+
+// ---------- D4: desde cada fase se puede cancelar y volver a Escuchando ----------
+
+/** Aplica los efectos de reinicio como lo haría el orquestador (el timer dispara RESET). */
+function settle(t: { s: CoreState; effects: Effect[] }): CoreState {
+  return t.effects.some((e) => e.type === "SCHEDULE_RESET") ? reduce(t.s, { type: "RESET" }, ctx).state : t.s;
+}
+
+const action: IntentOption = { id: "act", kind: "DESKTOP_ACTION", label: "Poner música", source: "choice_engine", payload: { actionId: "music", goal: "música" } };
+
+function inGenerating(): CoreState {
+  return run([{ type: "TRANSCRIPT", text: "¿Querés un mate?", final: true }]).s;
+}
+function inSelecting(): CoreState {
+  const s = inGenerating();
+  return run([{ type: "OPTIONS_READY", requestId: s.requestId, options: answers }], s).s;
+}
+function inConfirming(): CoreState {
+  return run([g("LEFT")], inSelecting()).s;
+}
+function inSpeaking(): CoreState {
+  return run([g("BLINK_LONG")], inConfirming()).s;
+}
+function inExecuting(): CoreState {
+  const s1 = run([g("LEFT")]).s;
+  return run([{ type: "OPTIONS_READY", requestId: s1.requestId, options: [action] }, g("LEFT"), g("BLINK_LONG")], s1).s;
+}
+
+test("cancelar · Escuchando: CANCEL deja todo en Escuchando", () => {
+  const { s, effects } = run([{ type: "CANCEL" }]);
+  assert.equal(s.phase, "Listening");
+  assert.equal(effects.length, 0);
+});
+
+test("cancelar · Pensando: ↑ cancela, vuelve a Escuchando y descarta opciones tardías", () => {
+  const s0 = inGenerating();
+  const t = run([g("UP")], s0);
+  assert.equal(t.s.phase, "Cancelled");
+  const s = settle(t);
+  assert.equal(s.phase, "Listening");
+  const late = run([{ type: "OPTIONS_READY", requestId: s0.requestId, options: answers }], s).s;
+  assert.equal(late.phase, "Listening");
+  assert.equal(late.options.length, 0);
+});
+
+test("cancelar · Eligiendo respuestas: ↑ pide otras y ↑ de nuevo cancela", () => {
+  const s0 = inSelecting();
+  const t = run([g("UP"), g("UP"), g("UP")], s0); // página 2 → otras → cancelar
+  assert.equal(t.s.phase, "Cancelled");
+  assert.equal(t.effects.some((e) => e.type === "SPEAK"), false);
+  assert.equal(settle(t).phase, "Listening");
+});
+
+test("cancelar · Eligiendo en un menú: ↑ en la última página vuelve a Escuchando", () => {
+  const pages = Math.ceil(FREQUENT.length / ctx.pageSize);
+  const t = run([g("RIGHT"), ...Array.from({ length: pages }, () => g("UP"))]);
+  assert.equal(t.s.phase, "Listening");
+  assert.equal(t.s.menu, null);
+});
+
+test("cancelar · Confirmando: ↑ vuelve a elegir y se puede salir sin decir nada", () => {
+  const t = run([g("UP")], inConfirming());
+  assert.equal(t.s.phase, "Selecting");
+  assert.equal(t.s.highlighted, null);
+  const out = run([{ type: "CANCEL" }], t.s);
+  assert.equal(out.s.phase, "Listening");
+  assert.equal(out.effects.some((e) => e.type === "SPEAK"), false);
+});
+
+test("cancelar · Hablando: ↑ corta la voz y vuelve a Escuchando", () => {
+  const t = run([g("UP")], inSpeaking());
+  assert.equal(t.s.phase, "Cancelled");
+  assert.ok(t.effects.some((e) => e.type === "CANCEL_SPEECH"));
+  assert.equal(settle(t).phase, "Listening");
+});
+
+test("cancelar · Haciendo: ↑ cancela en el acto aunque el servidor no conteste", () => {
+  const s0 = inExecuting();
+  assert.equal(s0.phase, "Executing");
+  const t = run([g("UP")], s0);
+  assert.equal(t.s.phase, "Cancelled");
+  assert.ok(t.effects.some((e) => e.type === "CANCEL_TASK" && e.taskId === s0.taskId));
+  // Un SUCCEEDED tardío de esa tarea no la "revive".
+  const late = run([{ type: "EXECUTION", event: { taskId: s0.taskId!, status: "SUCCEEDED", progress: 1, message: "", timestamp: 0 } }], t.s);
+  assert.equal(late.s.phase, "Cancelled");
+  assert.equal(settle(t).phase, "Listening");
+});
+
+test("cancelar · Haciendo en pausa (cara perdida): ↑ también cancela", () => {
+  const s0 = inExecuting();
+  const paused = run([
+    { type: "TRACKING", event: { type: "TRACKING", status: "FACE_LOST", timestamp: 0 } },
+    { type: "EXECUTION", event: { taskId: s0.taskId!, status: "PAUSED", progress: 0.3, message: "", timestamp: 0 } },
+  ], s0).s;
+  const t = run([g("UP")], paused);
+  assert.equal(t.s.phase, "Cancelled");
+  assert.ok(t.effects.some((e) => e.type === "CANCEL_TASK"));
+});
+
+test("cancelar · Haciendo: si la tarea falla al arrancar, pasa a Error y vuelve", () => {
+  const s0 = inExecuting();
+  const t = run([{ type: "EXECUTION", event: { taskId: s0.taskId!, status: "FAILED", progress: 0, message: "No pude", timestamp: 0 } }], s0);
+  assert.equal(t.s.phase, "Error");
+  assert.equal(settle(t).phase, "Listening");
+});
+
+for (const [name, s0] of [
+  ["Listo", { ...initialState(), phase: "Completed" }],
+  ["Cancelado", { ...initialState(), phase: "Cancelled" }],
+  ["Algo falló", { ...initialState(), phase: "Error", error: "x" }],
+] as const) {
+  test(`cancelar · ${name}: cualquier gesto o RESET vuelve a Escuchando`, () => {
+    for (const gesture of ["UP", "LEFT", "RIGHT", "BLINK_LONG"] as const) {
+      assert.equal(reduce(s0, g(gesture), ctx).state.phase, "Listening");
+    }
+    assert.equal(reduce(s0, { type: "RESET" }, ctx).state.phase, "Listening");
+  });
+}
+
+test("cancelar · CANCEL (clic o teclado) desde cualquier fase termina en Escuchando", () => {
+  const phases: [string, CoreState][] = [
+    ["Listening", initialState()],
+    ["Generating", inGenerating()],
+    ["Selecting", inSelecting()],
+    ["Confirming", inConfirming()],
+    ["Speaking", inSpeaking()],
+    ["Executing", inExecuting()],
+  ];
+  for (const [name, s0] of phases) {
+    assert.equal(s0.phase, name);
+    const s = settle(run([{ type: "CANCEL" }], s0));
+    assert.equal(s.phase, "Listening", `desde ${name}`);
+  }
 });
