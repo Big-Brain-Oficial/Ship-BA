@@ -1,0 +1,52 @@
+# Hablar con los ojos
+
+Comunicador por mirada para personas con ELA. Con 4 gestos de ojos (izquierda, derecha, arriba y parpadeo largo) la persona:
+
+1. **Responde hablando.** La notebook escucha lo que le preguntan, un LLM propone respuestas completas, la persona elige con la mirada y la respuesta se dice en voz alta (voz genérica o clonada).
+2. **Actúa en la compu.** Elige una acción (poner música, abrir WhatsApp…) que un motor de elección ordena según lo que repite, Jev (System One de TypeSafe) verifica que sea segura y el servidor local la ejecuta. Se puede pausar y cancelar.
+
+Además, la **ayuda rápida** (me duele, me falta el aire, llamá a alguien…) siempre está a un gesto y a un clic, y funciona sin internet.
+
+ShipBA 2026 · entrega 18:30.
+
+## Arrancar
+
+```bash
+npm install
+cp .env.example .env      # todo funciona sin claves: lo que falta queda en MOCK
+npm run dev               # web en http://localhost:5173 + servidor local en :8787
+```
+
+Requiere Node 22.9 o más nuevo y Chrome (Web Speech y MediaPipe).
+
+| Comando | Qué hace |
+| --- | --- |
+| `npm run dev` | Web (Vite) + servidor local (tsx watch) |
+| `npm run check` | Typecheck + tests. Tiene que estar en verde antes de cada merge |
+| `npm test` | Tests (máquina de estados, gestos, motor de elección, ejecutor, flujo completo) |
+| `npm run simulate` | Recorre los dos módulos en la terminal, con mocks |
+
+## Cómo se usa (teclado = respaldo de la mirada)
+
+| Fase | ← | → | ↑ | Parpadeo largo (Espacio) |
+| --- | --- | --- | --- | --- |
+| Escuchando | Acciones en la compu | Frases rápidas | Ayuda rápida | — |
+| Eligiendo | Resalta izquierda | Resalta derecha | Otras opciones | — |
+| Confirmando | Cambia | Cambia | Vuelve | **Dice o ejecuta** |
+| Hablando / Haciendo | — | — | Corta / cancela | Reanuda si está en pausa |
+
+`F` simula perder la cara (pausa la ejecución) · `H` muestra u oculta el panel de pruebas.
+
+## Documentación
+
+- [docs/PLAN.md](docs/PLAN.md): plan del día, hitos y qué documento escribe quién.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): módulos, flujo, estados y decisiones.
+- [docs/CONTRACTS.md](docs/CONTRACTS.md): contratos congelados entre módulos.
+- [docs/TASKS.md](docs/TASKS.md): tareas por integrante, prioridades y criterios de aceptación.
+- [docs/DEMO.md](docs/DEMO.md): guion de 90 s, checklist y planes B.
+- [AGENTS.md](AGENTS.md): reglas para agentes de código (Claude Code, Codex, Cursor).
+- [docs/prompts/](docs/prompts/): prompt de arranque en modo plan para cada integrante.
+
+## Honestidad en la demo
+
+Los mocks existen para desarrollar en paralelo. La interfaz marca con **MOCK** todo lo simulado (panel de pruebas). Nada simulado se presenta al jurado como real.

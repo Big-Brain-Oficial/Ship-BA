@@ -1,0 +1,50 @@
+// Dueño: Integrante 4. Servidor local: monta las rutas de cada módulo. No tiene lógica de producto.
+import { createServer } from "node:http";
+import { env } from "./env.ts";
+import { HttpError, match, sendJson, type Route } from "./http.ts";
+import { communicationRoutes } from "../src/modules/communication/server/routes.ts";
+import { createDesktopModule } from "../src/modules/desktop-execution/routes.ts";
+import type { HealthResponse } from "../src/contracts/index.ts";
+
+const desktop = createDesktopModule(env);
+
+const health: Route = {
+  method: "GET",
+  path: "/api/health",
+  handler: (_req, res) => {
+    const body: HealthResponse = {
+      ok: true,
+      platform: process.platform,
+      providers: {
+        llm: env.llm.provider === "openai" && env.llm.apiKey && env.llm.model ? "openai" : "mock",
+        tts: env.tts.provider === "elevenlabs" && env.tts.apiKey ? "elevenlabs" : "browser",
+        decision: desktop.provider.kind,
+        desktop: !env.desktop.enabled ? "disabled" : env.desktop.dryRun ? "dry_run" : "enabled",
+      },
+    };
+    sendJson(res, 200, body);
+  },
+};
+
+const routes: Route[] = [health, ...communicationRoutes(env), ...desktop.routes];
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+  for (const route of routes) {
+    const params = match(route, req.method ?? "GET", url.pathname);
+    if (!params) continue;
+    try {
+      await route.handler(req, res, params, url);
+    } catch (err) {
+      const status = err instanceof HttpError ? err.status : 500;
+      console.error(`[api] ${req.method} ${url.pathname} →`, (err as Error).message);
+      if (!res.headersSent) sendJson(res, status, { error: (err as Error).message });
+    }
+    return;
+  }
+  sendJson(res, 404, { error: "No existe" });
+});
+
+server.listen(env.port, () => {
+  console.log(`[api] http://localhost:${env.port}  ·  llm=${env.llm.provider} tts=${env.tts.provider} decision=${desktop.provider.kind} desktop=${env.desktop.enabled ? (env.desktop.dryRun ? "dry_run" : "real") : "off"}`);
+});

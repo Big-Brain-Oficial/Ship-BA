@@ -1,0 +1,21 @@
+// Configuración del frontend. Solo variables VITE_* (Vite las expone al navegador).
+// Las claves NUNCA van acá: viven en el servidor (.env sin prefijo VITE_).
+
+type Env = Record<string, string | undefined>;
+const env: Env = ((import.meta as unknown as { env?: Env }).env ?? {}) as Env;
+
+export const config = {
+  gestureSource: (env.VITE_GESTURE_SOURCE ?? "keyboard") as "keyboard" | "mediapipe",
+  transcriber: (env.VITE_TRANSCRIBER ?? "text") as "text" | "webspeech",
+  showHarness: (env.VITE_SHOW_HARNESS ?? "true") !== "false",
+  apiBase: env.VITE_API_BASE ?? "",
+  /** Opciones visibles a la vez (izquierda y derecha). */
+  pageSize: 2,
+  /** Si el LLM tarda más, se muestran respuestas fijas. */
+  suggestTimeoutMs: 3000,
+  /** Tras Completed / Cancelled vuelve a Listening. */
+  resetAfterMs: 1500,
+  maxTurns: 6,
+} as const;
+
+export type AppConfig = typeof config;

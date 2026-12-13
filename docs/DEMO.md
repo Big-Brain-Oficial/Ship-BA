@@ -1,0 +1,49 @@
+# Demo (90 s)
+
+Lo que el jurado tiene que ver: una persona que no puede hablar **responde una pregunta que elige el jurado** y después **hace algo sola en la compu**, todo con los ojos.
+
+## Guion
+
+| Tiempo | Qué pasa | Qué se dice |
+| --- | --- | --- |
+| 0–15 s | Pantalla en Escuchando | "Con ELA avanzada solo movés los ojos. Con un comunicador por mirada escribís 8 a 10 palabras por minuto; hablando, más de 150." |
+| 15–25 s | Juan frente a la cámara | "Juan no puede hablar. Jurado: háganle cualquier pregunta." |
+| 25–45 s | Pregunta del jurado → 2 opciones → Juan mira a un lado → parpadeo largo → la notebook responde | (silencio: que se escuche la respuesta) |
+| 45–55 s | Segunda pregunta; Juan mira arriba y pide otras | "Siempre puede pedir otras: la IA propone, Juan decide." |
+| 55–75 s | ← acciones → "Poner música" → parpadeo → se abre Spotify; se ve la decisión de Jev | "Y no solo habla: también hace. Jev verifica que la acción sea segura antes de ejecutarla." |
+| 75–85 s | Mostrar la barra de ayuda rápida | "Las urgencias no dependen de internet ni de la IA." |
+| 85–90 s | Cierre | "Pasamos de deletrear a conversar, y de pedir a hacer." |
+
+## Checklist 30 minutos antes
+
+- [ ] Notebook enchufada; Chrome actualizado; permisos de cámara y micrófono dados.
+- [ ] `.env` con claves reales; `npm run dev`; `/api/health` sin mocks (o los mocks que queden, asumidos).
+- [ ] `DESKTOP_DRY_RUN=false` y la tarea real probada 2 veces en esta notebook.
+- [ ] Luz de frente a Juan (aro o lámpara); nada de ventana atrás.
+- [ ] Calibración hecha con Juan en la silla de la demo.
+- [ ] Micrófono apuntando al jurado; volumen de parlantes probado en el lugar.
+- [ ] Celular con datos como respaldo del wifi.
+- [ ] Panel de pruebas oculto (`H`); pantalla en el proyector.
+- [ ] Video de respaldo en 2 notebooks.
+
+## Planes B (que nadie del público note)
+
+| Si falla | Hacer |
+| --- | --- |
+| Seguimiento ocular | Un integrante fuera de cámara usa las flechas y Espacio (respaldo de teclado) |
+| Wifi | Hotspot del celular |
+| LLM lento | A los 3 s aparecen respuestas fijas solas |
+| Voz clonada | Cae sola a la voz del navegador |
+| Jev o la tarea real | `DESKTOP_ENABLED=false`: el comunicador sigue igual; se cuenta el módulo 2 con el video |
+| Todo | Video de la demo |
+
+## Preguntas probables del jurado
+
+- **¿Esto no existe ya?** Look to Speak usa frases fijas; SpeakFaster es investigación con teclado. Acá: solo ojos de punta a punta, respuestas según la pregunta, rioplatense y acciones en la compu.
+- **¿La IA no habla por él?** Nada se dice sin su confirmación; siempre puede pedir otras.
+- **¿Por qué Jev y no otro LLM para las acciones?** Devuelve decisiones tipadas con probabilidad, no texto: el código decide con umbrales y nunca ejecuta algo fuera del catálogo.
+- **¿Qué pasa si se cansa o se tapa la cara?** La tarea se pausa sola.
+
+## Preguntas de prueba para ensayar
+
+"¿Qué querés comer hoy?" · "¿Cómo estás?" · "¿Querés un mate?" · "¿Ponemos el partido de Racing?" · "¿Te molesta la luz?" · "¿Llamo a Laura?" · "¿Querés que te cambie de posición?" · "¿Qué querés hacer el fin de semana?"

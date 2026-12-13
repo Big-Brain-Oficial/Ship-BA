@@ -1,0 +1,85 @@
+// Flujo completo con el orquestador real y mocks que respetan los contratos.
+// Es la prueba de integración que tiene que seguir pasando a medida que cada integrante reemplaza su mock.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Orchestrator } from "../src/modules/core/orchestrator.ts";
+import { FREQUENT, QUICK_HELP } from "../src/modules/communication/phrases.ts";
+import { DEMO_PROFILE } from "../src/config/profile.ts";
+import { MockIntentGenerator, RecordingSpeechSynthesizer, ScriptedGestureSource, ScriptedTranscriber } from "../src/mocks/index.ts";
+import { TaskExecutor } from "../src/modules/desktop-execution/executor/executor.ts";
+import { DESKTOP_CATALOG } from "../src/modules/desktop-execution/catalog.ts";
+import { MockDecisionProvider } from "../src/modules/desktop-execution/providers/mock-provider.ts";
+import { DryRunDesktopAdapter } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
+import { InMemoryHistoryStore } from "../src/modules/desktop-execution/executor/history-store.ts";
+import { InProcessDesktopClient, waitFor } from "./helpers.ts";
+
+function build() {
+  const gestures = new ScriptedGestureSource();
+  const transcriber = new ScriptedTranscriber();
+  const tts = new RecordingSpeechSynthesizer();
+  const history = new InMemoryHistoryStore();
+  const adapter = new DryRunDesktopAdapter("darwin");
+  const executor = new TaskExecutor({
+    catalog: DESKTOP_CATALOG,
+    provider: new MockDecisionProvider(),
+    adapter,
+    history,
+    enabled: true,
+    minConfidence: 0.7,
+    stepDelayMs: 20,
+  });
+  const orch = new Orchestrator({
+    gestures,
+    transcriber,
+    generator: new MockIntentGenerator(),
+    tts,
+    desktop: new InProcessDesktopClient(executor, history),
+    profile: DEMO_PROFILE,
+    quickHelp: QUICK_HELP,
+    frequent: FREQUENT,
+    resetAfterMs: 30,
+  });
+  return { orch, gestures, transcriber, tts, adapter, history };
+}
+
+test("Módulo 1: el jurado pregunta, dos miradas, la notebook responde", async () => {
+  const { orch, gestures, transcriber, tts } = build();
+  await orch.start();
+  transcriber.say("¿Qué querés comer hoy?");
+  await waitFor(() => orch.state.phase === "Selecting");
+  gestures.gesture("LEFT");
+  gestures.gesture("BLINK_LONG");
+  await waitFor(() => tts.spoken.length === 1);
+  assert.equal(tts.spoken[0]?.text, "Unas milanesas, pero sin puré");
+  await waitFor(() => orch.state.phase === "Listening");
+  assert.ok(orch.metrics.lastSuggestMs !== null);
+  orch.stop();
+});
+
+test("Módulo 2: ← acciones, elegir, confirmar, se ejecuta y queda en el historial", async () => {
+  const { orch, gestures, adapter, history } = build();
+  await orch.start();
+  gestures.gesture("LEFT");
+  await waitFor(() => orch.state.phase === "Selecting" && orch.state.menu === "actions");
+  gestures.gesture("RIGHT");
+  gestures.gesture("BLINK_LONG");
+  await waitFor(() => orch.state.phase === "Completed" || orch.state.phase === "Listening");
+  assert.equal(adapter.opened.length, 1);
+  assert.equal(history.entries.length, 1);
+  orch.stop();
+});
+
+test("Módulo 2: si se pierde la cara se pausa, y ↑ cancela", async () => {
+  const { orch, gestures, adapter } = build();
+  await orch.start();
+  gestures.gesture("LEFT");
+  await waitFor(() => orch.state.phase === "Selecting");
+  gestures.gesture("LEFT");
+  gestures.gesture("BLINK_LONG");
+  gestures.face(false);
+  await waitFor(() => orch.state.execution?.status === "PAUSED");
+  gestures.gesture("UP");
+  await waitFor(() => orch.state.phase === "Cancelled" || orch.state.execution?.status === "CANCELLED");
+  assert.equal(adapter.opened.length, 0);
+  orch.stop();
+});
