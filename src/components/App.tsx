@@ -104,9 +104,16 @@ export function App({ runtime }: { runtime: Runtime }) {
       <header className="topbar">
         <div className="status" role="status">
           <span className="status-dot" aria-hidden="true" />
-          <span className="status-label">{atHome ? "Inicio" : s.phase === "Listening" && paused ? "Escucha en pausa" : PHASE_LABEL[s.phase]}</span>
+          <span className="status-label">{atHome ? "Inicio" : s.phase === "Listening" ? "Conversar" : PHASE_LABEL[s.phase]}</span>
           {s.faceLost && <span className="status-face">No te veo</span>}
         </div>
+        {/* Escucha: grande y claro. M la alterna (la maneja el transcriptor); el parpadeo largo, según config. */}
+        {runtime.listening && (
+          <div className={`mic ${paused ? "off" : "on"}`} role="status" aria-live="polite">
+            <span className="mic-dot" aria-hidden="true" />
+            <span className="mic-label">{paused ? "Micrófono en pausa" : "Escuchando"}</span>
+          </div>
+        )}
         {!helpOpen && (
           <button className={`urgent-hint ${upIsHelp ? "" : "dim"}`} onClick={openHelp} aria-label="Ayuda urgente">
             <span className="dir">↑</span> Ayuda urgente
