@@ -45,6 +45,10 @@ export function App({ runtime }: { runtime: Runtime }) {
   // En modo demo (?demo) el panel arranca oculto; H sigue andando como salida de emergencia del equipo.
   const [harness, setHarness] = useState(config.showHarness && !DEMO);
 
+  // Escucha en pausa (tecla M, o parpadeo largo si VITE_BLINK_PAUSE=true).
+  const [paused, setPaused] = useState(() => runtime.listening?.isMuted() ?? false);
+  useEffect(() => runtime.listening?.onMuteChange(setPaused), [runtime]);
+
   const [calibrating, setCalibrating] = useState(false);
   const calibratable = "onFeatures" in runtime.gestures ? (runtime.gestures as unknown as CalibratableSource) : null;
 
@@ -94,7 +98,7 @@ export function App({ runtime }: { runtime: Runtime }) {
       <header className="topbar">
         <div className="status" role="status">
           <span className="status-dot" aria-hidden="true" />
-          <span className="status-label">{PHASE_LABEL[s.phase]}</span>
+          <span className="status-label">{s.phase === "Listening" && paused ? "Escucha en pausa" : PHASE_LABEL[s.phase]}</span>
           {s.faceLost && <span className="status-face">No te veo</span>}
         </div>
         {(DEMO || !harness) && <MetricsBadge metrics={runtime.orch.metrics} />}
@@ -111,7 +115,8 @@ export function App({ runtime }: { runtime: Runtime }) {
               <span className="dir">←</span> Hacer algo en la compu{ringOn("left")}
             </div>
             <div className="listening">
-              <p className="partial">{s.partialTranscript || "Escuchando la conversación…"}</p>
+              <p className="partial">{paused ? "No estoy escuchando" : s.partialTranscript || "Escuchando la conversación…"}</p>
+              {paused && <p className="aside">Parpadeo largo para volver a escuchar</p>}
             </div>
             <div className="hint hint-right">
               Frases rápidas <span className="dir">→</span>{ringOn("right")}

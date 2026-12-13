@@ -260,6 +260,28 @@ test("cancelar · CANCEL (clic o teclado) desde cualquier fase termina en Escuch
   }
 });
 
+// ---------- Pausa de la escucha ----------
+
+test("parpadeo largo en Escuchando pausa/reanuda la escucha y no cambia de fase", () => {
+  const t = reduce(initialState(), g("BLINK_LONG"), ctx);
+  assert.equal(t.state.phase, "Listening");
+  assert.deepEqual(t.effects, [{ type: "TOGGLE_LISTENING" }]);
+});
+
+test("el parpadeo largo solo pausa la escucha en Escuchando", () => {
+  for (const [name, s0] of [
+    ["Generating", inGenerating()],
+    ["Selecting", inSelecting()],
+    ["Confirming", inConfirming()],
+    ["Speaking", inSpeaking()],
+    ["Executing", inExecuting()],
+    ["Completed", { ...initialState(), phase: "Completed" } as CoreState],
+  ] as const) {
+    const t = reduce(s0, g("BLINK_LONG"), ctx);
+    assert.equal(t.effects.some((e) => e.type === "TOGGLE_LISTENING"), false, `desde ${name}`);
+  }
+});
+
 // ---------- D3: modo demo ----------
 
 test("modo demo: se activa con ?demo y se apaga con ?demo=0", () => {

@@ -3,7 +3,9 @@
 // El orquestador ejecuta los efectos y devuelve los resultados como eventos.
 //
 // Gestos (ver docs/ARCHITECTURE.md):
-//   Listening : ↑ ayuda rápida · → frases frecuentes · ← acciones en la compu · (pregunta oída → respuestas)
+//   Listening : ↑ ayuda rápida · → frases frecuentes · ← acciones en la compu · parpadeo largo reanuda la escucha
+//               (y la pausa, con VITE_BLINK_PAUSE=true)
+//               (pregunta oída → respuestas)
 //   Selecting : ← / → resalta opción · ↑ otras (siguiente página; en respuestas, pide nuevas)
 //   Confirming: parpadeo largo confirma · ← / → cambia · ↑ vuelve
 //   Speaking  : ↑ corta la voz
@@ -68,7 +70,9 @@ export type Effect =
   | { type: "PAUSE_TASK"; taskId: string }
   | { type: "RESUME_TASK"; taskId: string }
   | { type: "CANCEL_TASK"; taskId: string }
-  | { type: "SCHEDULE_RESET"; ms: number };
+  | { type: "SCHEDULE_RESET"; ms: number }
+  /** Pausar o reanudar la escucha del micrófono (el estado vive en el módulo B). */
+  | { type: "TOGGLE_LISTENING" };
 
 export interface ReducerContext {
   now: () => number;
@@ -187,6 +191,7 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
       if (g === "UP") return openMenu(st, "quick_help", ctx);
       if (g === "RIGHT") return openMenu(st, "frequent", ctx);
       if (g === "LEFT") return openMenu(st, "actions", ctx);
+      if (g === "BLINK_LONG") return { state: st, effects: [{ type: "TOGGLE_LISTENING" }] };
       return none(st);
 
     case "Generating":

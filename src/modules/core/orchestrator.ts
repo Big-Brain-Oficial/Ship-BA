@@ -28,6 +28,8 @@ export interface OrchestratorDeps {
   maxTurns?: number;
   actionsLimit?: number;
   now?: () => number;
+  /** Pausa o reanuda la escucha (parpadeo largo en Escuchando). Sin esto, el gesto no hace nada. */
+  toggleListening?: () => void;
 }
 
 export interface LogEntry {
@@ -169,6 +171,9 @@ export class Orchestrator {
           return;
         case "CANCEL_TASK":
           await d.desktop?.cancel(fx.taskId);
+          return;
+        case "TOGGLE_LISTENING":
+          d.toggleListening?.();
           return;
         case "SCHEDULE_RESET":
           if (this.resetTimer) clearTimeout(this.resetTimer);

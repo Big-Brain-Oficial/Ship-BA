@@ -8,6 +8,8 @@ import { SpeechGate } from "../src/modules/communication/speech-gate.ts";
 import { BrowserSpeechSynthesizer } from "../src/modules/communication/synthesizers.ts";
 import type { RecognitionLike, RecognitionResultEvent } from "../src/modules/communication/transcribers.ts";
 import { Orchestrator } from "../src/modules/core/orchestrator.ts";
+import { blinkToggles } from "../src/modules/core/runtime.ts";
+import { config } from "../src/config/index.ts";
 import { waitFor } from "./helpers.ts";
 
 /** Voz del navegador simulada: habla hasta que se la termina o se la cancela. */
@@ -27,7 +29,7 @@ function fakeVoice(t: TestContext) {
   return { said, finish: stop };
 }
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, blinkPause = false) {
   const voice = fakeVoice(t);
   let clock = 10_000;
   const gate = new SpeechGate(undefined, () => clock);
@@ -41,6 +43,7 @@ async function setup(t: TestContext) {
     gestures, transcriber: mic, tts: new BrowserSpeechSynthesizer(gate), desktop: null, profile: DEMO_PROFILE,
     generator: { generate: async (c) => (asked.push(c.transcript), [answer("Unas milanesas con puré"), answer("Algo liviano")]) },
     quickHelp: QUICK_HELP, frequent: FREQUENT, resetAfterMs: 5,
+    toggleListening: () => { if (blinkToggles(gate.isMuted(), blinkPause)) gate.toggleMuted(); },
   });
   await orch.start();
   t.after(() => orch.stop());
@@ -107,4 +110,44 @@ test("micrófono: la ayuda rápida urgente se dice y después se vuelve a escuch
   s.hear("¿Dónde te duele?");
   await s.phase("Selecting");
   assert.deepEqual(s.asked, ["¿Dónde te duele?"]);
+});
+
+test("pausa con parpadeo apagada (demo): confirmar o parpadear de más nunca apaga el micrófono", async (t) => {
+  assert.equal(config.blinkPause, false);
+  const s = await setup(t);
+  await speaking(s); // confirma con parpadeo largo
+  s.gesture("BLINK_LONG"); // otro, mientras habla
+  s.voice.finish();
+  await s.phase("Listening");
+  s.gesture("BLINK_LONG"); // y otro, ya en Escuchando
+  assert.equal(s.gate.isMuted(), false);
+  s.wait(700);
+  s.hear("¿Querés un mate?");
+  await s.phase("Selecting");
+});
+
+test("pausa con parpadeo apagada: si alguien pausó con la tecla M, el parpadeo largo reanuda", async (t) => {
+  const s = await setup(t);
+  s.gate.setMuted(true);
+  s.hear("¿Qué querés comer?");
+  assert.deepEqual(s.asked, []);
+  s.gesture("BLINK_LONG");
+  assert.equal(s.gate.isMuted(), false);
+});
+
+test("pausa con parpadeo habilitada: solo en Escuchando, y en pausa la ayuda urgente anda igual", async (t) => {
+  const s = await setup(t, true);
+  await speaking(s); // el parpadeo que confirma no pausa
+  assert.equal(s.gate.isMuted(), false);
+  s.voice.finish();
+  await s.phase("Listening");
+  s.gesture("BLINK_LONG");
+  assert.equal(s.gate.isMuted(), true);
+  s.gesture("UP");
+  await s.phase("Selecting");
+  s.gesture("LEFT");
+  s.gesture("BLINK_LONG");
+  await s.phase("Speaking");
+  assert.equal(s.voice.said.length, 2);
+  assert.equal(s.gate.isMuted(), true);
 });

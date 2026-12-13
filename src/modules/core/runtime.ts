@@ -11,6 +11,7 @@ import {
   FREQUENT,
   HttpIntentGenerator,
   QUICK_HELP,
+  speechGate,
   TextTranscriber,
   WebSpeechTranscriber,
 } from "../communication/index.ts";
@@ -26,11 +27,16 @@ export interface Runtime {
   keyboard: KeyboardGestureSource | null;
   /** Presente si la pregunta se tipea (harness). */
   textInput: TextTranscriber | null;
+  /** Pausa de la escucha (parpadeo largo o tecla M). Solo con micrófono: con pregunta tipeada es null. */
+  listening: typeof speechGate | null;
   desktop: DesktopClient | null;
   health: HealthResponse | null;
   /** Qué partes están simuladas. La UI lo muestra. */
   mocks: string[];
 }
+
+/** Con el parpadeo largo siempre se puede volver a escuchar; pausar, solo si está habilitado. */
+export const blinkToggles = (muted: boolean, blinkPause: boolean): boolean => muted || blinkPause;
 
 export async function createRuntime(): Promise<Runtime> {
   const mocks: string[] = [];
@@ -92,8 +98,13 @@ export async function createRuntime(): Promise<Runtime> {
     pageSize: config.pageSize,
     resetAfterMs: config.resetAfterMs,
     maxTurns: config.maxTurns,
+    toggleListening: textInput
+      ? undefined
+      : () => {
+          if (blinkToggles(speechGate.isMuted(), config.blinkPause)) speechGate.toggleMuted();
+        },
   });
   await orch.start();
   if (gestures instanceof MergedGestureSource && gestures.primaryError) mocks.push(`gestos: teclado (cámara falló: ${gestures.primaryError.message})`);
-  return { orch, gestures, keyboard, textInput, desktop, health, mocks };
+  return { orch, gestures, keyboard, textInput, listening: textInput ? null : speechGate, desktop, health, mocks };
 }
