@@ -11,8 +11,8 @@ export const config = {
   apiBase: env.VITE_API_BASE ?? "",
   /** Opciones visibles a la vez (izquierda y derecha). */
   pageSize: 2,
-  /** Si el LLM tarda más, se muestran respuestas fijas. */
-  suggestTimeoutMs: 3000,
+  /** Si el LLM tarda más, se muestran respuestas fijas. El servidor corta 500 ms antes (LLM_TIMEOUT_MS). */
+  suggestTimeoutMs: 4000,
   /** Tras Completed / Cancelled vuelve a Listening. */
   resetAfterMs: 1500,
   maxTurns: 6,

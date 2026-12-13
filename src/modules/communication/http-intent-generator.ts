@@ -10,7 +10,7 @@ export class HttpIntentGenerator implements IntentGenerator {
 
   constructor(
     private apiBase = "",
-    private timeoutMs = 3000,
+    private timeoutMs = 4000,
   ) {}
 
   async generate(ctx: ConversationContext): Promise<IntentOption[]> {
