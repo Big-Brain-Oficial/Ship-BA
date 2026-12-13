@@ -33,16 +33,20 @@ Depende de: nadie. Entrega a: Integrante 4 (eventos según `GestureEvent`).
 | A6 | P1 | Cámara grande con la malla de los ojos para el proyector | El jurado ve la detección |
 | A7 | P2 | Respaldo con posición del iris (landmarks 468 y 473) | Mejora A2 con luz mala |
 
+**Hecho de A2**
+
+- [x] Tiempos nuevos: mirada sostenida 600 ms, parpadeo largo 700 ms, pausa entre gestos 900 ms.
+- [x] Un gesto se descarta si hay un hueco de más de 60 ms entre cuadros.
+- [x] `setThresholds(t)` ajusta los umbrales en vivo, sin recargar.
+
 **Falta**
 
-- [ ] **A1**: medir fps y mostrar las barras de señales. `node scripts/ThinkPad.mjs` genera `docs/Prueba-ThinkPad.html`, que mide fps; las barras de calibración están en `feat/calibracion`, sin mergear.
-- [ ] **A2**: confirmar el signo de "horizontal" con una persona y medir los 10 de 10.
-- [ ] **A3, para cerrar**: probarla con una persona (hasta ahora solo con cámara simulada, sin cara) y comparar A2 antes y después.
-- [ ] **A3, para cerrar**: agregar `setThresholds(t)` a `MediaPipeGestureSource`. `App.tsx` ya lo llama si existe; sin eso hay que recargar después de calibrar.
-- [ ] **A4**: esperar 500 ms sin cara antes de emitir `FACE_LOST` (hoy sale al primer cuadro).
-- [ ] **A5**: exponer `progress(now)` en la fuente. El anillo ya está hecho en `feat/product-core`, sin mergear.
+- [ ] **A2**: confirmar con una persona el signo de "horizontal" y medir 10 de 10 por gesto y ≤ 1 gesto falso en 2 minutos. Con menos de ~17 fps el límite de 60 ms no deja salir ningún gesto: medir fps primero.
+- [ ] **A1**: medir 25 fps en la notebook de la demo (`node scripts/ThinkPad.mjs` genera `docs/Prueba-ThinkPad.html`, que los mide) y mostrar las barras en el panel.
+- [ ] **A3, para cerrar**: probarla con una persona y comparar A2 antes y después. Mejoras en curso en `feat/calibracion` (barras en vivo, avisos visuales, umbrales mínimos), sin mergear.
+- [ ] **A4**: los 500 ms de espera están en `main` y con tests; falta probar con la cámara que al taparse la cara pausa la ejecución.
+- [ ] **A5**: el anillo ya usa el progreso del detector real (`onProgress`); falta verlo con una persona.
 - [ ] **A6, A7**: sin empezar.
-- La calibración ya se abre con la tecla C desde `App.tsx`: no rehacerla ni montarla en `CameraPreview`.
 
 ## Integrante 2 · Communication · `feat/communication`
 
@@ -58,15 +62,15 @@ Depende de: nadie. Entrega a: Integrante 4 (`IntentOption` SPEAK, voz).
 | B6 | P1 | Perfil de Juan completo (`profile.ts`) | Las respuestas suenan a él |
 | B7 | P2 | Voz clonada ElevenLabs (`TTS_PROVIDER=elevenlabs`) con prefetch | Grabación de 1 a 2 min con consentimiento escrito; confirmación → voz en menos de 0,3 s |
 
-**Falta** (`feat/communication` todavía no tiene commits propios en GitHub)
+**Falta** (código en `main`; las mediciones de B1 y B2 son las que informó el Integrante 2)
 
-- [ ] **B1**: el cliente del LLM está escrito; falta probarlo con clave y modelo reales, y medir los 1,5 s.
-- [ ] **B2**: probar el prompt con 20 preguntas reales.
-- [ ] **B3**: no transcribirse mientras habla e ignorar frases de 1 palabra. El reinicio cuando Chrome corta ya está.
-- [ ] **B4**: elegir la voz en la notebook de la demo (hoy toma la primera es-AR o español).
-- [ ] **B5**: `rejected` ya llega al prompt; falta verificar con 5 preguntas.
-- [ ] **B6**: revisar con Juan el perfil base de `profile.ts`.
-- [ ] **B7**: servidor y prefetch escritos; faltan voz, clave, consentimiento y medir los 0,3 s.
+- [ ] **B1**: medido con Gemini, 20 de 20 pedidos bajo 1,5 s. Falta cargar clave y modelo en el `.env` de la notebook de la demo y repetirlo ahí.
+- [ ] **B2**: prompt afinado con 20 preguntas reales. Falta que Juan o el equipo revisen las respuestas.
+- [ ] **B3**: ya no se escucha a sí mismo e ignora muletillas. Falta probarlo con micrófono y ruido. Acepta preguntas de 1 palabra ("¿Comiste?"), distinto del criterio: confirmar que el equipo está de acuerdo.
+- [ ] **B4**: elegir la voz en la notebook de la demo y escucharla en el lugar.
+- [ ] **B5**: filtra las opciones rechazadas; falta verificar con 5 preguntas.
+- [ ] **B6**: revisar con Juan el perfil de `profile.ts`.
+- [ ] **B7**: faltan voz clonada, clave, consentimiento escrito y medir los 0,3 s.
 
 ## Integrante 3 · Jev y escritorio · `feat/desktop-agent`
 
@@ -82,7 +86,7 @@ Depende de: nadie. Entrega a: Integrante 4 (`ExecutionEvent` por SSE, opciones d
 | C6 | P1 | Jev reordena las opciones con contexto (hora + últimas acciones + última pregunta) | La razón "Jev 0.xx" aparece en el ranking |
 | C7 | P2 | Verificar con captura de pantalla (asset de imagen + `noul`) | Header `TypeSafe-Danger-Zone-Images: true` |
 
-**Falta** (`feat/desktop-agent` todavía no tiene commits propios en GitHub)
+**Falta** (`feat/desktop-agent` todavía no tiene commits: pushear lo que haya)
 
 - [ ] **C1**: el cliente de Jev está escrito; falta probarlo con la clave real y anotar la latencia en `docs/JEV.md`.
 - [ ] **C2**: confirmar la notebook que presenta y probar "Poner música" con `DESKTOP_DRY_RUN=false`, 5 de 5.
@@ -109,12 +113,11 @@ Depende de: todos (con mocks hasta que lleguen). Es quien integra y presenta.
 **Falta**
 
 - [ ] **D1**: el tag `contracts-v1` existe; falta que los 4 confirmen en el grupo.
-- [ ] **D2**: integraciones de las 15:45, 16:30 y 17:15. Al mergear `feat/product-core` hay dos cosas para resolver:
-  - conflicto en `App.tsx` con la calibración;
-  - `MergedGestureSource` no expone `onFeatures` (ni `setThresholds`), así que la tecla C deja de andar.
+- [ ] **D2**: integradas `feat/eye-tracking`, `feat/product-core` y `feat/communication`. Faltan `feat/calibracion` y `feat/desktop-agent`.
+- [ ] **Voz de Gemini**: hoy `/api/health` no la informa y la app usa la del navegador. En `server/index.ts` va `tts: serverVoiceHealth(env)`, y en `.env.example` faltan `TTS_PROVIDER=gemini`, `GEMINI_API_KEY` y `VOICE_GENDER`.
 - [ ] **D3, para cerrar**: comprobar en el proyector que se lee desde 4 metros.
-- [ ] **D5**: `DEMO.md` actualizado está en `feat/product-core` y `PITCH.md` en `feat/calibracion`, los dos sin mergear. Faltan los 3 ensayos y el video de respaldo.
-- [ ] **D7**: pulido visual. El anillo y los estilos de ayuda rápida están en `feat/product-core`.
+- [ ] **D5**: `DEMO.md` está en `main`; `PITCH.md` está en `feat/calibracion`, sin mergear. Faltan los 3 ensayos y el video de respaldo.
+- [ ] **D7**: anillo, ayuda rápida y portada del pitch en `main`; falta la revisión final en el proyector.
 
 ## Cómo integrar sin pisarse
 
