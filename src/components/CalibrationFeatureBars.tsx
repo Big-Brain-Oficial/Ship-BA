@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { DEFAULT_THRESHOLDS, type Thresholds } from "../modules/eye-tracking/gesture-detector.ts";
 import type { MediaPipeGestureSource } from "../modules/eye-tracking/mediapipe-source.ts";
-import { barPercent, loadThresholds, type CalibFeatures } from "../modules/eye-tracking/calibration.ts";
+import { barPercent, loadThresholds, loadUpSource, type CalibFeatures, type UpSource } from "../modules/eye-tracking/calibration.ts";
 
 type FeatureFeed = Pick<MediaPipeGestureSource, "onFeatures">;
 
@@ -11,6 +11,8 @@ interface Props {
   source: FeatureFeed;
   /** Umbrales a dibujar. Si no vienen: los guardados o los de fábrica. */
   thresholds?: Thresholds;
+  /** Qué señal usa el umbral de "arriba". Si no viene: la guardada. */
+  upSource?: UpSource;
   style?: CSSProperties;
 }
 
@@ -48,10 +50,11 @@ function Bar({ label, value, min, max, marks, active }: BarProps) {
   );
 }
 
-export function CalibrationFeatureBars({ source, thresholds, style }: Props) {
+export function CalibrationFeatureBars({ source, thresholds, upSource, style }: Props) {
   const [f, setF] = useState<CalibFeatures | null>(null);
   const [fallback] = useState<Thresholds>(() => loadThresholds() ?? DEFAULT_THRESHOLDS);
   const t = thresholds ?? fallback;
+  const brows = (upSource ?? loadUpSource()) === "brow";
 
   useEffect(() => source.onFeatures((x) => setF({ ...x })), [source]);
 
@@ -61,9 +64,9 @@ export function CalibrationFeatureBars({ source, thresholds, style }: Props) {
   return (
     <div style={{ ...s.box, ...style }} aria-label="Señales de la mirada">
       <Bar label="horizontal" value={h} min={-1} max={1} marks={[t.left, t.right]} active={h <= t.left || h >= t.right} />
-      <Bar label="up" value={up} min={0} max={1} marks={[t.up]} active={up >= t.up} />
+      <Bar label="up" value={up} min={0} max={1} marks={brows ? [] : [t.up]} active={!brows && up >= t.up} />
       <Bar label="blink" value={blink} min={0} max={1} marks={[t.blink]} active={blink >= t.blink} />
-      {typeof f?.brow === "number" && <Bar label="cejas" value={f.brow} min={0} max={1} marks={[]} active={false} />}
+      {typeof f?.brow === "number" && <Bar label="cejas" value={f.brow} min={0} max={1} marks={brows ? [t.up] : []} active={brows && f.brow >= t.up} />}
       {f && !f.facePresent && <p style={s.warn}>Sin cara</p>}
     </div>
   );

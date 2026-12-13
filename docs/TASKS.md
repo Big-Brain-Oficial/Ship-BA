@@ -44,8 +44,8 @@ Depende de: nadie. Entrega a: Integrante 4 (eventos según `GestureEvent`).
 - [ ] **A2**: confirmar con una persona el signo de "horizontal" y medir 10 de 10 por gesto y ≤ 1 gesto falso en 2 minutos. Con menos de ~17 fps el límite de 60 ms no deja salir ningún gesto: medir fps primero.
 - [ ] **A1**: barras, umbrales y fps en el panel "Diagnóstico ocular" (oculto en `?demo`). Gastón midió 27 fps de promedio, con caídas a 18. Falta confirmarlo en la notebook de la demo.
 - [ ] **A3, para cerrar**: probar la calibración guiada (ya en `main`, dura unos 35 s) con una persona y comparar A2 antes y después.
-- [ ] **A3 · "arriba" débil** (decidido: se deja así hasta tener las cejas): si el umbral calculado queda por debajo de 0,15, la calibración pone el de fábrica (0,4). El 0,021 para UP es un valor medido con una persona en la notebook de integración, así que hoy, después de calibrar, esa persona no llega a "arriba" con la mirada. Respaldo: tecla ↑. Ajustar el mínimo cuando esté lo de las cejas.
-- [ ] **A3 · cejas**: el respaldo "subir las cejas" está en la pantalla pero deshabilitado. Falta que `mediapipe-source.ts` mande `brow` (`browInnerUp`) en las señales y lo use como `up` cuando `loadUpSource()` dé `"brow"`.
+- [ ] **A3 · "arriba" débil** (decidido: el mínimo de 0,15 y el valor de fábrica 0,4 se quedan): con 0,4 no hubo UP involuntarios; con 0,021 sí. Quien no llegue con la mirada usa las cejas. Respaldo: tecla ↑.
+- [ ] **A3 · cejas**: ya en `main`. Se activa al calibrar (tecla C): si "arriba" falla, botón "Calibrar subir las cejas". Falta probarlo con una persona: 10 de 10 y sin UP involuntarios al hablar o sorprenderse.
 - [ ] **A4**: los 500 ms de espera están en `main` y con tests; falta probar con la cámara que al taparse la cara pausa la ejecución.
 - [ ] **A5**: `progress(now)` ya está en la fuente y lo usa el anillo; falta verlo con una persona.
 - [ ] **A6, A7**: sin empezar.

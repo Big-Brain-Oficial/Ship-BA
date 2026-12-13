@@ -309,7 +309,7 @@ function Result({ shown, source, hasBrow, onRetryAll, onRetryOne, onTryBrow, onD
       {res.ok && (
         <>
           <p style={styles.hintStatic}>Probá: las barras se ponen verdes al pasar el umbral</p>
-          <CalibrationFeatureBars source={source} thresholds={res.thresholds} style={styles.barsResult} />
+          <CalibrationFeatureBars source={source} thresholds={res.thresholds} upSource={shown.upSource} style={styles.barsResult} />
         </>
       )}
       <div style={styles.buttons}>
