@@ -285,9 +285,13 @@ export class TaskExecutor {
   /** Música local: reproducir, comprobar que suena de verdad y volver al comunicador. */
   private planPlay(op: Extract<DesktopOperation, { kind: "play_media" }>): OpenPlan {
     const a = this.deps.adapter;
+    let before: { status: string; title: string } | null = null;
     return {
       operation: "Poner la música",
-      open: () => a.playMedia(op.root, op.file),
+      open: async () => {
+        before = await a.mediaState(); // foto previa: lo que ya sonaba no cuenta como éxito
+        await a.playMedia(op.root, op.file);
+      },
       decidedByProvider: false,
       returnToCommunicator: true,
       // Abrir el reproductor no es reproducir: se espera "Playing" Y que lo que suena sea una pista
@@ -297,7 +301,11 @@ export class TaskExecutor {
         const limit = Date.now() + (this.deps.verifyTimeoutMs ?? EXECUTOR_DEFAULTS.verifyTimeoutMs);
         for (;;) {
           const st = await a.mediaState();
-          if (st?.status === "Playing" && tracks.has(st.title.trim().toLowerCase())) return { verified: true, detail: `Sonando: ${st.title}` };
+          // Cuenta si es una pista de la carpeta, o si empezó a sonar algo distinto de lo que sonaba antes
+          // (los MP3 con etiquetas informan el título de la etiqueta, no el nombre del archivo).
+          const isOurs = st?.status === "Playing" && tracks.has(st.title.trim().toLowerCase());
+          const isNew = st?.status === "Playing" && (!before || before.status !== "Playing" || before.title !== st.title);
+          if (isOurs || isNew) return { verified: true, detail: `Sonando: ${st!.title || "música de la carpeta"}` };
           if (Date.now() >= limit) {
             if (st?.status === "Playing") return { verified: false, detail: `Suena algo, pero no se pudo confirmar que sea la música de la carpeta (${st.title || "sin título"})` };
             return { verified: false, detail: st ? `El reproductor quedó en ${st.status}` : "No se detectó reproducción" };

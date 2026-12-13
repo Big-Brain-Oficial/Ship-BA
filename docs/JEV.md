@@ -117,3 +117,19 @@ La clave de TypeSafe vive solo en el `.env` de la máquina que corre el servidor
 3. `npx tsx src/modules/desktop-execution/providers/jev-probe.ts 5`: lista modelos, decisiones, confianza y latencias. Anotar el resultado arriba en "Latencias". `HTTP 401` = clave mal; error de modelo = poner en `JEV_MODEL` uno de los listados.
 4. `npm run dev` (no `node ThinkPad.mjs --iniciar`: obliga a dry-run). En `http://localhost:8787/api/health` tiene que decir `"decision": "jev"` y `"desktop": "enabled"`.
 5. En Chrome, `http://localhost:5173`: **←** acciones, elegir con ←/→, **Espacio** confirma. "Poner música" tiene que sonar y el panel mostrar "Jev: … confianza X%". **↑** durante la cuenta regresiva cancela; **F** simula perder la cara (pausa).
+
+## Checklist de la demo multimedia en la ThinkPad
+
+Antes: cerrar el Reproductor multimedia y cualquier video o música que esté sonando. `.env` con `DESKTOP_DRY_RUN=false` (y `DECISION_PROVIDER=jev` si ya hay clave). Correr `npm run dev` (no `ThinkPad.mjs`) y abrir `http://localhost:5173` en Chrome, en su propia ventana.
+
+| # | Paso | Gesto (teclado de respaldo) | Qué tiene que pasar |
+| --- | --- | --- | --- |
+| 1 | Elegir la música | ← acciones; ←/→ hasta la opción de música | La tarjeta muestra la opción |
+| 2 | Confirmar | Parpadeo largo (Espacio) | Cuenta regresiva "Abriendo en 2… 1…" |
+| 3 | Empieza a sonar | — | Se escucha; el panel dice "Sonando: …" con `verified: true` |
+| 4 | Vuelve al comunicador | — | La ventana de la app queda adelante y los gestos siguen andando |
+| 5 | Pausar y seguir | ← acciones → "Pausar o seguir" → parpadeo | "En pausa" / "Sonando de nuevo", verificados |
+| 6 | Volumen y siguiente | "Bajar el volumen", "Siguiente tema" | Se nota el cambio (`verified: false`: Windows no lo informa) |
+| 7 | Cancelar antes de ejecutar | Confirmar otra vez y **↑** durante la cuenta | No suena nada nuevo; estado Cancelado |
+
+Repetir 1–4 cinco veces. Si el paso 4 falla, revisar que la pestaña de la app se llame "Hablar con los ojos".

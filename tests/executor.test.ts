@@ -612,3 +612,22 @@ test("música: reconoce las pistas de la carpeta del perfil por su nombre", asyn
   const tracks = await new DryRunDesktopAdapter("win32").listTracks("data/demo-musica");
   assert.ok(tracks.includes("01-melodia-tranquila") && tracks.length === 3);
 });
+
+test("música: un MP3 con etiqueta (título distinto del archivo) que empieza a sonar sí cuenta", async () => {
+  class Tagged extends DryRunDesktopAdapter {
+    private started = false;
+    override async playMedia(root: string, file: string) {
+      await super.playMedia(root, file);
+      this.started = true;
+    }
+    override async mediaState() {
+      return this.started ? { status: "Playing", title: "Canción con etiqueta" } : null;
+    }
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyTimeoutMs: 30 }, new Tagged("win32"));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, true);
+  assert.match(events.at(-1)?.result?.detail ?? "", /Canción con etiqueta/);
+});
