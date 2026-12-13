@@ -1,0 +1,4 @@
+# cmd y PowerShell 5.1 necesitan CRLF
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.ico binary

@@ -3,6 +3,16 @@ import { existsSync } from "node:fs";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
+/** Suma al PATH las carpetas de Windows que falten: en algunas notebooks no está la de PowerShell y las acciones no abren. Pura. */
+export function withWindowsTools(path: string, systemRoot: string): string {
+  const norm = (d: string): string => d.trim().replace(/\\+$/, "").toLowerCase();
+  const have = new Set(path.split(";").map(norm));
+  const need = [`${systemRoot}\\System32`, `${systemRoot}\\System32\\WindowsPowerShell\\v1.0`];
+  return [path, ...need.filter((d) => !have.has(norm(d)))].join(";");
+}
+
+if (process.platform === "win32") process.env.PATH = withWindowsTools(process.env.PATH ?? "", process.env.SystemRoot ?? "C:\\Windows");
+
 const str = (k: string, d = ""): string => process.env[k] ?? d;
 const num = (k: string, d: number): number => (process.env[k] ? Number(process.env[k]) : d);
 const bool = (k: string, d: boolean): boolean => (process.env[k] ? process.env[k] === "true" : d);

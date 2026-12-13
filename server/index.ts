@@ -1,10 +1,14 @@
 // Dueño: Integrante 4. Servidor local: monta las rutas de cada módulo. No tiene lógica de producto.
 import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
 import { env } from "./env.ts";
 import { HttpError, match, sendJson, type Route } from "./http.ts";
+import { serveStatic } from "./static.ts";
 import { communicationRoutes, serverVoiceHealth } from "../src/modules/communication/server/routes.ts";
 import { createDesktopModule } from "../src/modules/desktop-execution/routes.ts";
 import type { HealthResponse } from "../src/contracts/index.ts";
+
+const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 
 const desktop = createDesktopModule(env);
 
@@ -42,6 +46,8 @@ const server = createServer(async (req, res) => {
     }
     return;
   }
+  // Modo producción (npm start): la web compilada sale del mismo servidor.
+  if (await serveStatic(DIST, req, res, url.pathname)) return;
   sendJson(res, 404, { error: "No existe" });
 });
 

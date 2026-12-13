@@ -22,9 +22,18 @@ Requiere Node 22.9 o más nuevo y Chrome (Web Speech y MediaPipe).
 | Comando | Qué hace |
 | --- | --- |
 | `npm run dev` | Web (Vite) + servidor local (tsx watch) |
+| `npm start` | Modo producción: compila si hace falta y sirve todo en http://127.0.0.1:8787 |
 | `npm run check` | Typecheck + tests. Tiene que estar en verde antes de cada merge |
 | `npm test` | Tests (máquina de estados, gestos, motor de elección, ejecutor, flujo completo) |
 | `npm run simulate` | Recorre los dos módulos en la terminal, con mocks |
+
+## Usarlo como programa de Windows
+
+1. **Preparar** (una vez): `npm install` y completar `.env` (cámara: `VITE_GESTURE_SOURCE=mediapipe`; micrófono: `VITE_TRANSCRIBER=webspeech`).
+2. **Instalar** (una vez): `powershell -ExecutionPolicy Bypass -File scripts\windows\instalar-inicio.ps1`. Crea "Hablar con los ojos" en el escritorio y en el inicio de Windows: la app se abre sola al prender la compu.
+3. **Abrir**: doble clic en "Hablar con los ojos". La primera vez hay que tocar **Permitir** para la cámara y el micrófono; queda guardado.
+
+Se cierra con `Alt+F4`. El servidor queda en la ventana minimizada "Servidor del comunicador"; si cambiás claves en `.env`, cerrá esa ventana y volvé a abrir la app. Para sacarlo del inicio: el mismo comando con `desinstalar-inicio.ps1`. Usa Chrome y, si no está, Edge. La cámara necesita internet para bajar el modelo de los ojos.
 
 ## Cómo se usa (teclado = respaldo de la mirada)
 
