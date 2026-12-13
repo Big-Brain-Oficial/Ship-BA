@@ -37,15 +37,19 @@ export const DEFAULT_THRESHOLDS: Thresholds = { left: -0.35, right: 0.35, up: 0.
 
 export const DEFAULT_DETECTOR_OPTIONS: DetectorOptions = {
   thresholds: DEFAULT_THRESHOLDS,
-  dwellMs: 400,
+  dwellMs: 600,
   blinkMs: 700,
-  refractoryMs: 700,
+  refractoryMs: 900,
   source: "mediapipe",
 };
+
+// A 25–30 FPS, 60 ms tolera variaciones de cadencia y corta ante un cuadro perdido a ritmo nominal.
+const MAX_FRAME_GAP_MS = 60;
 
 export class GestureDetector {
   private candidate: Gesture | null = null;
   private candidateSince = 0;
+  private lastFrameAt = -Infinity;
   private lastFiredAt = -Infinity;
   /** Después de un gesto hay que volver al centro antes del siguiente. */
   private mustReturnToCenter = false;
@@ -57,6 +61,7 @@ export class GestureDetector {
 
   setThresholds(t: Thresholds): void {
     this.opts.thresholds = t;
+    this.candidate = null;
   }
 
   /** Clasifica un cuadro sin tiempo: qué gesto "se está haciendo" ahora. */
@@ -70,8 +75,14 @@ export class GestureDetector {
     return null;
   }
 
-  /** Llamar una vez por cuadro. Devuelve un evento solo cuando el gesto se confirma. */
+  /** Llamar una vez por cuadro con tiempo monotónico en ms. */
   update(f: EyeFeatures, now: number): GestureEvent | null {
+    if (now - this.lastFrameAt > MAX_FRAME_GAP_MS) this.candidate = null;
+    this.lastFrameAt = now;
+    if (!f.facePresent) {
+      this.candidate = null;
+      return null;
+    }
     const current = this.classify(f);
 
     if (current === null) {
@@ -98,7 +109,7 @@ export class GestureDetector {
     return {
       type: "GESTURE",
       gesture: current,
-      timestamp: now,
+      timestamp: Date.now(),
       confidence: Math.min(1, held / (needed * 1.5)),
       source: this.opts.source,
     };

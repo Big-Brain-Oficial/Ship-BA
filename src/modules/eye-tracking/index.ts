@@ -2,16 +2,19 @@
 import type { GestureSource } from "../../contracts/index.ts";
 import { KeyboardGestureSource } from "./keyboard-source.ts";
 
+export type { MediaPipeGestureSource } from "./mediapipe-source.ts";
 export { KeyboardGestureSource } from "./keyboard-source.ts";
 export { GestureDetector, DEFAULT_THRESHOLDS, type EyeFeatures, type Thresholds } from "./gesture-detector.ts";
 export { computeThresholds } from "./calibration.ts";
 
-/** MediaPipe se carga con import dinámico: si falla, la demo sigue con teclado. */
+/** Resuelve la fuente antes de que el Core registre y muestre el respaldo. */
 export async function createGestureSource(kind: "keyboard" | "mediapipe"): Promise<GestureSource> {
   if (kind === "mediapipe") {
     try {
       const { MediaPipeGestureSource } = await import("./mediapipe-source.ts");
-      return new MediaPipeGestureSource();
+      const source = new MediaPipeGestureSource();
+      await source.start();
+      return source;
     } catch (err) {
       console.warn("[eye-tracking] MediaPipe no disponible, uso teclado", err);
     }
