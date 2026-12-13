@@ -43,8 +43,8 @@ export const DEFAULT_DETECTOR_OPTIONS: DetectorOptions = {
   source: "mediapipe",
 };
 
-// A 25–30 FPS, 60 ms tolera variaciones de cadencia y corta ante un cuadro perdido a ritmo nominal.
-const MAX_FRAME_GAP_MS = 60;
+// 150 ms tolera caídas a ~7 fps (un par de cuadros perdidos a 18 fps) sin cortar el gesto; más que eso lo reinicia.
+export const MAX_FRAME_GAP_MS = 150;
 
 export class GestureDetector {
   private candidate: Gesture | null = null;

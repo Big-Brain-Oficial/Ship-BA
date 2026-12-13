@@ -331,7 +331,8 @@ test("UP con umbral 0.021 necesita 600 ms y el anillo se reinicia al ajustar en 
   for (let t = 50; t <= 350; t += 50) f.frame(t, t);
   assert.deepEqual(progress.at(-1), ["UP", 0.5]);
   assert.deepEqual(source.progress(390), { gesture: "UP", value: 0.5 });
-  assert.deepEqual(source.progress(500), { gesture: null, value: 0 });
+  assert.deepEqual(source.progress(500), { gesture: "UP", value: 0.5 }); // 150 ms sin cuadros: el anillo sigue
+  assert.deepEqual(source.progress(501), { gesture: null, value: 0 }); // 151 ms: vence
   source.setThresholds({ ...thresholds, up: 0.05 });
   assert.equal(source.getThresholds().up, 0.05);
   assert.deepEqual(source.progress(390), { gesture: null, value: 0 });
