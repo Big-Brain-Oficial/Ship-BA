@@ -273,6 +273,14 @@ export class NodeDesktopAdapter implements DesktopAdapter {
   }
 }
 
+const safeDecode = (u: string): string => {
+  try {
+    return decodeURIComponent(u.replace(/\+/g, " "));
+  } catch {
+    return u;
+  }
+};
+
 /** DESKTOP_DRY_RUN=true: registra lo que haría. Para tests y para probar sin abrir nada. */
 export class DryRunDesktopAdapter implements DesktopAdapter {
   readonly dryRun = true;
@@ -301,7 +309,8 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   /** Simula una ventana por cada URL abierta (el "título" es la URL) y por cada carpeta. */
   async windowTitles(): Promise<string[]> {
     return [
-      ...this.opened.flatMap((op) => (op.kind === "open_url" ? [op.url] : [])),
+      // Como Chrome: el título muestra el texto buscado, no la URL codificada.
+      ...this.opened.flatMap((op) => (op.kind === "open_url" ? [safeDecode(op.url)] : [])),
       ...this.openedFolders.map((f) => `${f} - Explorador de archivos`),
     ];
   }

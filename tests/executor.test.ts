@@ -10,7 +10,7 @@ import { waitFor } from "./helpers.ts";
 import type { ExecutorDeps } from "../src/modules/desktop-execution/executor/executor.ts";
 import type { ChoiceDecision, DecisionProvider } from "../src/modules/desktop-execution/providers/decision-provider.ts";
 import { buildMediaKeyCommand, buildOpenCommand, buildOpenFolderCommand, parseWindowTitles, resolveInside } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -467,3 +467,64 @@ test("multimedia: el dry-run en macOS falla igual que el real (no esconde el err
   assert.equal(events.at(-1)?.error?.code, "OS_ERROR");
   assert.equal(adapter.pressedKeys.length, 0);
 });
+
+// ---------- Perfil configurable (data/desktop-profile.json) ----------
+
+import { buildCatalog, DEFAULT_PROFILE } from "../src/modules/desktop-execution/catalog.ts";
+import { loadDesktopProfile, parseDesktopProfile, PROFILE_FILE } from "../src/modules/desktop-execution/profile.ts";
+
+test("perfil: el del repo es válido y no trae intereses hardcodeados", () => {
+  const { warnings } = parseDesktopProfile(JSON.parse(require_json(PROFILE_FILE)));
+  assert.deepEqual(warnings, []);
+  const ids = buildCatalog(loadDesktopProfile()).map((a) => a.id);
+  assert.ok(!ids.includes("racing"));
+  assert.ok(ids.includes("music") && ids.includes("news"));
+});
+
+test("perfil: lo inválido cae al valor de demostración con aviso (rutas fuera de data/, '..', temas raros)", () => {
+  const { profile, warnings } = parseDesktopProfile({
+    photos: { enabled: "sí", root: "C:/Users" },
+    music: { root: "data/../secreto", playlist: "../x.m3u" },
+    news: { topic: "x' OR 1=1" },
+    launchers: { whatsapp: 1 },
+  });
+  assert.equal(profile.photos.root, DEFAULT_PROFILE.photos.root);
+  assert.equal(profile.photos.enabled, DEFAULT_PROFILE.photos.enabled);
+  assert.equal(profile.music.root, DEFAULT_PROFILE.music.root);
+  assert.equal(profile.music.playlist, DEFAULT_PROFILE.music.playlist);
+  assert.equal(profile.news.topic, DEFAULT_PROFILE.news.topic);
+  assert.equal(profile.launchers.whatsapp, true);
+  assert.equal(warnings.length, 6);
+});
+
+test("perfil: personaliza tema, carpetas y lanzadores sin tocar código", () => {
+  const { profile, warnings } = parseDesktopProfile({
+    photos: { enabled: true, root: "data/mis-fotos" },
+    news: { topic: "el clima en Córdoba" },
+    launchers: { whatsapp: false, calculator: false },
+  });
+  assert.deepEqual(warnings, []);
+  const catalog = buildCatalog(profile);
+  const ids = catalog.map((a) => a.id);
+  assert.ok(!ids.includes("whatsapp") && !ids.includes("calculator"));
+  const photos = catalog.find((a) => a.id === "photos");
+  assert.ok(photos && photos.op.kind === "pick_folder" && photos.op.root === "data/mis-fotos");
+  const news = catalog.find((a) => a.id === "news")!;
+  assert.equal(news.label, "Noticias: el clima en Córdoba");
+  assert.ok(news.op.kind === "open_url" && news.op.url.includes(encodeURIComponent("el clima en Córdoba")));
+  assert.doesNotThrow(() => buildOpenCommand(news.op, "win32"));
+});
+
+test("perfil: sin archivo usa el de demostración", () => {
+  assert.deepEqual(loadDesktopProfile(join(tmpdir(), "no-existe-perfil.json")), DEFAULT_PROFILE);
+});
+
+test("catálogo: las capacidades que la persona completa sola están marcadas", () => {
+  const completes = DESKTOP_CATALOG.filter((a) => a.completes).map((a) => a.id);
+  assert.ok(completes.includes("media-pause") && completes.includes("media-volume-down"));
+  assert.ok(!completes.includes("whatsapp") && !completes.includes("calculator"));
+});
+
+function require_json(file: string): string {
+  return readFileSync(file, "utf8");
+}

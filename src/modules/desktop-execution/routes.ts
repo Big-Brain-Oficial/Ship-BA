@@ -5,7 +5,8 @@ import type { ActionOptionsResponse, CreateTaskRequest, ExecutionEvent, IntentOp
 import { TERMINAL_STATUSES } from "../../contracts/index.ts";
 import { HttpError, readJson, sendJson, type Route } from "../../../server/http.ts";
 import type { ServerEnv } from "../../../server/env.ts";
-import { DESKTOP_CATALOG } from "./catalog.ts";
+import { buildCatalog } from "./catalog.ts";
+import { loadDesktopProfile } from "./profile.ts";
 import { availableActions, rankActions } from "./choice-engine.ts";
 import type { DecisionProvider } from "./providers/decision-provider.ts";
 import { JevDecisionProvider } from "./providers/jev-provider.ts";
@@ -29,8 +30,10 @@ export function createDesktopModule(env: ServerEnv) {
   // DESKTOP_BROWSER se lee acá con default (ThinkPad.mjs arma su propio cfg y no lo pasa).
   const adapter = e.dryRun ? new DryRunDesktopAdapter() : new NodeDesktopAdapter(process.platform, { browser: process.env.DESKTOP_BROWSER || "chrome" });
   const history = new JsonlHistoryStore(e.historyFile);
+  // Catálogo según el perfil (data/desktop-profile.json); sin perfil, el de demostración.
+  const catalog = buildCatalog(loadDesktopProfile());
   const executor = new TaskExecutor({
-    catalog: DESKTOP_CATALOG,
+    catalog,
     provider,
     adapter,
     history,
@@ -54,14 +57,14 @@ export function createDesktopModule(env: ServerEnv) {
             const d = await provider.choose(
               { hora: new Date(now).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }), ultimas_acciones: recent },
               "¿Qué es más probable que la persona quiera hacer ahora en la computadora?",
-              Object.fromEntries(availableActions(DESKTOP_CATALOG, history.read(), now, { mediaKeys: adapter.canPressMediaKeys }).map((a) => [a.id, a.goal])),
+              Object.fromEntries(availableActions(catalog, history.read(), now, { mediaKeys: adapter.canPressMediaKeys }).map((a) => [a.id, a.goal])),
             );
             jevProbabilities = d.probabilities;
           } catch (err) {
             console.warn("[actions] Jev no respondió, ranking solo por historial:", (err as Error).message);
           }
         }
-        const ranked = rankActions(DESKTOP_CATALOG, history.read(), now, { jevProbabilities, mediaKeys: adapter.canPressMediaKeys }).slice(0, limit);
+        const ranked = rankActions(catalog, history.read(), now, { jevProbabilities, mediaKeys: adapter.canPressMediaKeys }).slice(0, limit);
         const options: IntentOption[] = ranked.map((r) => ({
           id: `act-${r.action.id}-${now.toString(36)}`,
           kind: "DESKTOP_ACTION",
