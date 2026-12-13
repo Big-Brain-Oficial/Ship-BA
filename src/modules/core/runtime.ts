@@ -102,6 +102,7 @@ export async function createRuntime(): Promise<Runtime> {
     pageSize: config.pageSize,
     resetAfterMs: config.resetAfterMs,
     maxTurns: config.maxTurns,
+    soloDialog: config.soloDialog,
     toggleListening: textInput
       ? undefined
       : () => {
