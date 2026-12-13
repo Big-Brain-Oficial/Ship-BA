@@ -10,6 +10,7 @@ import { ExecutionPanel } from "./ExecutionPanel.tsx";
 import { HarnessPanel } from "./HarnessPanel.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
 import { DEMO } from "./demo-mode.ts";
+import { MetricsBadge } from "./MetricsBadge.tsx";
 // TODO Integrante 1 (feat/eye-tracking): descomentar cuando exista CalibrationScreen.tsx.
 // import { CalibrationScreen } from "./CalibrationScreen.tsx";
 
@@ -113,6 +114,8 @@ export function App({ runtime }: { runtime: Runtime }) {
         <QuickHelpBar onPick={(id) => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" })} />
       </main>
 
+      {/* Métricas: en modo demo, o cuando el panel (que ya las muestra) está oculto. */}
+      {(DEMO || !harness) && <MetricsBadge metrics={runtime.orch.metrics} />}
       {harness && <HarnessPanel runtime={runtime} state={s} onClose={() => setHarness(false)} />}
     </div>
   );
