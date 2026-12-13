@@ -15,6 +15,8 @@ export interface DesktopAction {
   op: DesktopOperation;
   /** Nombre del proceso para verificar que quedó abierto (opcional). */
   verifyProcess?: OsMap;
+  /** Texto del título de la ventana nueva (URLs). Se compara sin mayúsculas. */
+  verifyWindow?: string;
   /** 0 a 1. Pesa cuando todavía no hay historial (arranque en frío). */
   priority: number;
 }
@@ -25,6 +27,7 @@ export const DESKTOP_CATALOG: readonly DesktopAction[] = [
     label: "Abrir WhatsApp",
     goal: "Abrir WhatsApp Web para leer o mandar mensajes",
     op: { kind: "open_url", url: "https://web.whatsapp.com" },
+    verifyWindow: "WhatsApp",
     priority: 0.9,
   },
   {
@@ -32,6 +35,7 @@ export const DESKTOP_CATALOG: readonly DesktopAction[] = [
     label: "Poner música",
     goal: "Abrir Spotify para escuchar música",
     op: { kind: "open_url", url: "https://open.spotify.com" },
+    verifyWindow: "Spotify",
     priority: 0.8,
   },
   {
@@ -39,6 +43,7 @@ export const DESKTOP_CATALOG: readonly DesktopAction[] = [
     label: "Ver YouTube",
     goal: "Abrir YouTube para ver videos",
     op: { kind: "open_url", url: "https://www.youtube.com" },
+    verifyWindow: "YouTube",
     priority: 0.7,
   },
   {
@@ -46,6 +51,7 @@ export const DESKTOP_CATALOG: readonly DesktopAction[] = [
     label: "Noticias de Racing",
     goal: "Buscar las últimas noticias de Racing Club",
     op: { kind: "open_url", url: "https://www.google.com/search?q=Racing+Club+noticias&tbm=nws" },
+    verifyWindow: "Racing",
     priority: 0.5,
   },
   {

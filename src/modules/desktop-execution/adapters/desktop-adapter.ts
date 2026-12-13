@@ -1,10 +1,10 @@
 // Módulo C · SOLO SERVIDOR · Controlador del escritorio, desacoplado de Jev. Dueño: Integrante 3.
-// execFile con argumentos (sin shell) para evitar inyección. Solo abre cosas; nunca borra ni envía.
-//
-// TODO(Integrante 3): elegir UN sistema operativo para la demo (el de la notebook que presenta)
-// y probar las 6 acciones del catálogo ahí. Los otros quedan como "debería andar".
+// Sin shell: execFile con argumentos fijos. En Windows los datos (URL, app) viajan por variables
+// de entorno hacia un script de PowerShell constante, así que no hay cmd ni inyección posible.
+// Solo abre cosas y lee títulos de ventanas; nunca borra ni envía.
+// Sistema operativo de la demo: Windows (ThinkPad). macOS y Linux quedan como "debería andar".
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { DesktopOperation, OsMap } from "../catalog.ts";
 
@@ -16,35 +16,124 @@ export interface DesktopAdapter {
   open(op: DesktopOperation): Promise<void>;
   /** Nombres de procesos/apps visibles. [] si no se puede saber. */
   runningApps(): Promise<string[]>;
+  /** Títulos de las ventanas de primer nivel. [] si no se puede saber. */
+  windowTitles(): Promise<string[]>;
+}
+
+export interface CommandSpec {
+  file: string;
+  args: string[];
+  /** Variables extra para el proceso (en Windows llevan los datos, nunca los argumentos). */
+  env?: Record<string, string>;
+  /** Linux: apps que quedan abiertas terminan por timeout y eso es éxito. */
+  timeoutIsSuccess?: boolean;
+}
+
+export interface OpenOptions {
+  /** Navegador para abrir URLs en ventana nueva (Windows). Si falla, se usa el predeterminado. */
+  browser?: string;
 }
 
 const pick = (m: OsMap, p: NodeJS.Platform): string | undefined => m[p as keyof OsMap];
 
+const POWERSHELL = "powershell.exe";
+const PS_FLAGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"];
+
+// Ventana nueva para no tapar la pestaña de la app de mirada (Chrome frena las pestañas ocultas).
+const PS_OPEN = [
+  '$ErrorActionPreference = "Stop"',
+  'if ($env:SHIPBA_KIND -eq "url") {',
+  '  try { Start-Process -FilePath $env:SHIPBA_BROWSER -ArgumentList @("--new-window", $env:SHIPBA_TARGET) }',
+  "  catch { Start-Process -FilePath $env:SHIPBA_TARGET }",
+  "} else { Start-Process -FilePath $env:SHIPBA_TARGET }",
+].join("\n");
+
+const PS_WINDOWS = [
+  "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
+  "Add-Type -AssemblyName UIAutomationClient",
+  "$root = [System.Windows.Automation.AutomationElement]::RootElement",
+  "$all = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)",
+  "$names = @(foreach ($e in $all) { $e.Current.Name }) | Where-Object { $_ }",
+  "ConvertTo-Json -Compress -InputObject @($names)",
+].join("\n");
+
+/** Valida la operación y arma el comando. Pura: se testea sin abrir nada. */
+export function buildOpenCommand(op: DesktopOperation, platform: NodeJS.Platform, opts: OpenOptions = {}): CommandSpec {
+  const target = op.kind === "open_url" ? op.url : pick(op.app, platform);
+  if (!target) throw new Error(`Sin aplicación definida para ${platform}`);
+  if (op.kind === "open_url") {
+    if (!/^https:\/\//.test(target)) throw new Error("Solo URLs https");
+    // Sin espacios ni comillas: Start-Process une los argumentos con espacios.
+    if (/[\s"'`]/.test(target)) throw new Error("URL con caracteres no permitidos");
+  } else if (!/^[\w .-]+$/.test(target)) {
+    throw new Error("Nombre de aplicación no permitido");
+  }
+
+  switch (platform) {
+    case "darwin":
+      return { file: "open", args: op.kind === "open_app" ? ["-a", target] : [target] };
+    case "win32":
+      return {
+        file: POWERSHELL,
+        args: [...PS_FLAGS, PS_OPEN],
+        env: { SHIPBA_KIND: op.kind === "open_url" ? "url" : "app", SHIPBA_TARGET: target, SHIPBA_BROWSER: opts.browser || "chrome" },
+      };
+    default:
+      return op.kind === "open_app"
+        ? { file: target, args: [], timeoutIsSuccess: true }
+        : { file: "xdg-open", args: [target], timeoutIsSuccess: true };
+  }
+}
+
+/** Parsea la salida JSON del script de ventanas (PowerShell devuelve string suelto si hay una sola). */
+export function parseWindowTitles(stdout: string): string[] {
+  const text = stdout.trim();
+  if (!text) return [];
+  const data: unknown = JSON.parse(text);
+  const list = Array.isArray(data) ? data : [data];
+  return list.filter((t): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean);
+}
+
+/**
+ * Espera a que el proceso TERMINE ("exit"), no a que se cierren sus pipes ("close"):
+ * el Bloc de notas de Windows 11 hereda los pipes de PowerShell y los deja abiertos.
+ */
+function spawnUntilExit(cmd: CommandSpec, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd.file, cmd.args, {
+      env: cmd.env ? { ...process.env, ...cmd.env } : process.env,
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true,
+    });
+    let stderr = "";
+    child.stderr?.on("data", (c: Buffer) => (stderr += c.toString()));
+    const timer = setTimeout(() => {
+      child.kill();
+      if (cmd.timeoutIsSuccess) resolve(); // Linux: la app sigue abierta, eso es éxito
+      else reject(new Error("El sistema tardó demasiado en abrir"));
+    }, timeoutMs);
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(stderr.trim().split("\n")[0] || `El sistema no pudo abrir (código ${code})`));
+    });
+  });
+}
+
 export class NodeDesktopAdapter implements DesktopAdapter {
   readonly dryRun = false;
-  constructor(readonly platform: NodeJS.Platform = process.platform) {}
+  constructor(
+    readonly platform: NodeJS.Platform = process.platform,
+    private opts: OpenOptions = {},
+  ) {}
 
   async open(op: DesktopOperation): Promise<void> {
-    const target = op.kind === "open_url" ? op.url : pick(op.app, this.platform);
-    if (!target) throw new Error(`Sin aplicación definida para ${this.platform}`);
-    if (op.kind === "open_url" && !/^https:\/\//.test(target)) throw new Error("Solo URLs https");
-
-    switch (this.platform) {
-      case "darwin":
-        await run("open", op.kind === "open_app" ? ["-a", target] : [target]);
-        return;
-      case "win32":
-        // "" = título vacío de la ventana (Node lo pasa como "" a cmd).
-        await run("cmd", ["/c", "start", "", target], { windowsHide: true });
-        return;
-      default:
-        await run(op.kind === "open_app" ? target : "xdg-open", op.kind === "open_app" ? [] : [target], { timeout: 3000 }).catch(
-          (e: NodeJS.ErrnoException & { killed?: boolean }) => {
-            // Apps de Linux que quedan abiertas hacen "timeout": eso es éxito.
-            if (!e.killed) throw e;
-          },
-        );
-    }
+    const cmd = buildOpenCommand(op, this.platform, this.opts);
+    await spawnUntilExit(cmd, cmd.timeoutIsSuccess ? 3000 : 8000);
   }
 
   async runningApps(): Promise<string[]> {
@@ -57,11 +146,24 @@ export class NodeDesktopAdapter implements DesktopAdapter {
         return stdout.split(",").map((s) => s.trim()).filter(Boolean);
       }
       if (this.platform === "win32") {
-        const { stdout } = await run("tasklist", ["/fo", "csv", "/nh"]);
+        const { stdout } = await run("tasklist", ["/fo", "csv", "/nh"], { windowsHide: true });
         return stdout.split("\n").map((l) => l.split(",")[0]?.replace(/"/g, "").trim() ?? "").filter(Boolean);
       }
       const { stdout } = await run("ps", ["-eo", "comm"]);
       return stdout.split("\n").map((s) => s.trim()).filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  async windowTitles(): Promise<string[]> {
+    try {
+      if (this.platform === "win32") {
+        const { stdout } = await run(POWERSHELL, [...PS_FLAGS, PS_WINDOWS], { windowsHide: true, timeout: 5000 });
+        return parseWindowTitles(stdout);
+      }
+      // macOS/Linux: sin títulos confiables sin permisos extra; se verifica por proceso.
+      return [];
     } catch {
       return [];
     }
@@ -75,11 +177,17 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   constructor(readonly platform: NodeJS.Platform = process.platform) {}
 
   async open(op: DesktopOperation): Promise<void> {
+    buildOpenCommand(op, this.platform); // mismas validaciones que el real
     this.opened.push(op);
     console.log("[desktop:dry-run] abriría", op.kind === "open_url" ? op.url : pick(op.app, this.platform));
   }
 
   async runningApps(): Promise<string[]> {
     return this.opened.flatMap((op) => (op.kind === "open_app" ? Object.values(op.app) : []));
+  }
+
+  /** Simula una ventana por cada URL abierta (el "título" es la URL). */
+  async windowTitles(): Promise<string[]> {
+    return this.opened.flatMap((op) => (op.kind === "open_url" ? [op.url] : []));
   }
 }

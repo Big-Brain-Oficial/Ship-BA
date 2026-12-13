@@ -26,7 +26,8 @@ export function createDesktopModule(env: ServerEnv) {
     console.warn("[desktop] Jev no configurado, uso mock:", (err as Error).message);
     provider = new MockDecisionProvider();
   }
-  const adapter = e.dryRun ? new DryRunDesktopAdapter() : new NodeDesktopAdapter();
+  // DESKTOP_BROWSER se lee acá con default (ThinkPad.mjs arma su propio cfg y no lo pasa).
+  const adapter = e.dryRun ? new DryRunDesktopAdapter() : new NodeDesktopAdapter(process.platform, { browser: process.env.DESKTOP_BROWSER || "chrome" });
   const history = new JsonlHistoryStore(e.historyFile);
   const executor = new TaskExecutor({
     catalog: DESKTOP_CATALOG,
