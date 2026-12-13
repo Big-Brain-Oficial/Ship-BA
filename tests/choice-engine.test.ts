@@ -49,14 +49,21 @@ test("contexto: sin nada sonando, no se ofrecen los controles de música", () =>
 });
 
 test("contexto: después de poner música, los controles aparecen primeros", () => {
-  const ranked = rankActions(DESKTOP_CATALOG, [used("music", 0.2)], NOW);
+  const ranked = rankActions(DESKTOP_CATALOG, [used("music", 0.2)], NOW, { mediaKeys: true });
   assert.ok(ranked[0]?.action.id.startsWith("media-"));
   assert.ok(ranked[0]?.reasons.includes("hay algo sonando"));
 });
 
 test("contexto: la música de hace más de 2 h ya no cuenta; una falla tampoco", () => {
   for (const h of [[used("music", 3)], [used("music", 0.1, "FAILED")]]) {
-    const ids = rankActions(DESKTOP_CATALOG, h, NOW).map((r) => r.action.id);
+    const ids = rankActions(DESKTOP_CATALOG, h, NOW, { mediaKeys: true }).map((r) => r.action.id);
+    assert.ok(!ids.some((id) => id.startsWith("media-")));
+  }
+});
+
+test("contexto: si el sistema no puede mandar teclas multimedia (macOS/Linux), no se ofrecen aunque suene algo", () => {
+  for (const opts of [{ mediaKeys: false }, {}]) {
+    const ids = rankActions(DESKTOP_CATALOG, [used("music", 0.2)], NOW, opts).map((r) => r.action.id);
     assert.ok(!ids.some((id) => id.startsWith("media-")));
   }
 });

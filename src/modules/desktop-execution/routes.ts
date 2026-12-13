@@ -54,14 +54,14 @@ export function createDesktopModule(env: ServerEnv) {
             const d = await provider.choose(
               { hora: new Date(now).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }), ultimas_acciones: recent },
               "¿Qué es más probable que la persona quiera hacer ahora en la computadora?",
-              Object.fromEntries(availableActions(DESKTOP_CATALOG, history.read(), now).map((a) => [a.id, a.goal])),
+              Object.fromEntries(availableActions(DESKTOP_CATALOG, history.read(), now, { mediaKeys: adapter.canPressMediaKeys }).map((a) => [a.id, a.goal])),
             );
             jevProbabilities = d.probabilities;
           } catch (err) {
             console.warn("[actions] Jev no respondió, ranking solo por historial:", (err as Error).message);
           }
         }
-        const ranked = rankActions(DESKTOP_CATALOG, history.read(), now, { jevProbabilities }).slice(0, limit);
+        const ranked = rankActions(DESKTOP_CATALOG, history.read(), now, { jevProbabilities, mediaKeys: adapter.canPressMediaKeys }).slice(0, limit);
         const options: IntentOption[] = ranked.map((r) => ({
           id: `act-${r.action.id}-${now.toString(36)}`,
           kind: "DESKTOP_ACTION",

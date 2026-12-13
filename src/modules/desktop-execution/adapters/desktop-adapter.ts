@@ -21,6 +21,8 @@ export interface DesktopAdapter {
   readonly dryRun: boolean;
   /** Si este sistema permite leer títulos de ventanas (hoy solo Windows). Si no, no se espera por ellos. */
   readonly canReadWindows: boolean;
+  /** Si este sistema puede mandar teclas multimedia (hoy solo Windows). Si no, no se ofrecen. */
+  readonly canPressMediaKeys: boolean;
   open(op: DesktopOperation): Promise<void>;
   /** Nombres de procesos/apps visibles. [] si no se puede saber. */
   runningApps(): Promise<string[]>;
@@ -211,6 +213,9 @@ export class NodeDesktopAdapter implements DesktopAdapter {
   get canReadWindows(): boolean {
     return this.platform === "win32";
   }
+  get canPressMediaKeys(): boolean {
+    return this.platform === "win32";
+  }
   constructor(
     readonly platform: NodeJS.Platform = process.platform,
     private opts: OpenOptions = {},
@@ -272,6 +277,9 @@ export class NodeDesktopAdapter implements DesktopAdapter {
 export class DryRunDesktopAdapter implements DesktopAdapter {
   readonly dryRun = true;
   readonly canReadWindows: boolean = true;
+  get canPressMediaKeys(): boolean {
+    return this.platform === "win32";
+  }
   readonly opened: DesktopOperation[] = [];
   readonly openedFolders: string[] = [];
   readonly pressedKeys: MediaKey[] = [];
@@ -304,7 +312,7 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
   }
 
   async pressMediaKey(key: MediaKey): Promise<void> {
-    buildMediaKeyCommand(key, "win32"); // mismas validaciones
+    buildMediaKeyCommand(key, this.platform); // mismas validaciones que el real
     this.pressedKeys.push(key);
     console.log("[desktop:dry-run] tecla multimedia", key);
   }
