@@ -199,3 +199,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .app.urgent-speech .pill-Speaking { background: var(--warn); border-color: var(--warn); color: #241600; }
 .hint .gesture-progress { right: -46px; }
 .app.demo .hint .gesture-progress { right: -60px; }
+
+/* Portada del pitch (?demo): se va con cualquier gesto, tecla o clic. */
+.splash { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; gap: 48px; text-align: center; padding: 48px; background-color: var(--bg); background-image: radial-gradient(ellipse at center, #141b24 0%, var(--bg) 70%); cursor: none; }
+.splash > * { animation: splash-in 600ms ease-out both; }
+.splash h1 { margin: 0; font-size: clamp(64px, 9vw, 168px); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+.splash p { margin: 0; font-size: clamp(28px, 3.2vw, 56px); color: var(--muted); line-height: 1.4; }
+.splash b { color: var(--accent); font-weight: 800; }
+@keyframes splash-in { from { opacity: 0; } to { opacity: 1; } }

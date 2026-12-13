@@ -3,7 +3,8 @@ import type { AppPhase, ExecutionEvent } from "../contracts/index.ts";
 type Decision = ExecutionEvent["decision"] | null;
 
 /** Progreso de una acción en la compu, con la decisión de Jev a la vista. */
-export function ExecutionPanel({ label, event, phase, decision }: { label: string; event: ExecutionEvent | null; phase: AppPhase; decision: Decision }) {
+/** hideMock (modo demo): una decisión simulada no se muestra; nunca se presenta como si fuera Jev. */
+export function ExecutionPanel({ label, event, phase, decision, hideMock = false }: { label: string; event: ExecutionEvent | null; phase: AppPhase; decision: Decision; hideMock?: boolean }) {
   const status = event?.status ?? "QUEUED";
   const pct = Math.round((event?.progress ?? 0.05) * 100);
   return (
@@ -13,7 +14,7 @@ export function ExecutionPanel({ label, event, phase, decision }: { label: strin
         <div style={{ width: `${pct}%` }} />
       </div>
       <p className="step">{event?.message ?? "Preparando…"}</p>
-      {decision && (
+      {decision && !(hideMock && decision.provider === "mock") && (
         <p className="decision">
           {decision.provider === "jev" ? "Jev" : "Decisión (mock)"}: {decision.question} → {decision.answer} · confianza{" "}
           {Math.round(decision.confidence * 100)}%

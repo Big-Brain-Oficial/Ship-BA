@@ -1,5 +1,5 @@
 // Módulo D · Pantalla principal. Dueño: Integrante 4.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Runtime } from "../modules/core/runtime.ts";
 import { visibleOptions } from "../modules/core/index.ts";
 import { config } from "../config/index.ts";
@@ -14,6 +14,7 @@ import { MetricsBadge } from "./MetricsBadge.tsx";
 import { GestureProgress, useGestureProgress } from "./GestureProgress.tsx";
 import { ringTarget } from "./gesture-progress.ts";
 import { CalibrationScreen } from "./CalibrationScreen.tsx";
+import { SplashScreen } from "./SplashScreen.tsx";
 import type { MediaPipeGestureSource } from "../modules/eye-tracking/mediapipe-source.ts";
 import type { Thresholds } from "../modules/eye-tracking/index.ts";
 
@@ -47,12 +48,17 @@ export function App({ runtime }: { runtime: Runtime }) {
   const [calibrating, setCalibrating] = useState(false);
   const calibratable = "onFeatures" in runtime.gestures ? (runtime.gestures as unknown as CalibratableSource) : null;
 
+  // Portada del pitch: solo en modo demo, al cargar.
+  const [splash, setSplash] = useState(DEMO);
+  const closeSplash = useCallback(() => setSplash(false), []);
+
+  // Mientras se calibra o se ve la portada, los gestos no mueven la máquina de estados.
   useEffect(() => {
-    runtime.orch.ignoreGestures = calibrating;
+    runtime.orch.ignoreGestures = calibrating || splash;
     return () => {
       runtime.orch.ignoreGestures = false;
     };
-  }, [runtime, calibrating]);
+  }, [runtime, calibrating, splash]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -78,6 +84,7 @@ export function App({ runtime }: { runtime: Runtime }) {
 
   return (
     <div className={`app phase-${s.phase} menu-${s.menu ?? "none"} ${urgentSpeech ? "urgent-speech" : ""} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
+      {splash && <SplashScreen gestures={runtime.gestures} onDismiss={closeSplash} />}
       {/* Calibración (tecla C): capa a pantalla completa encima de todo. */}
       {calibrating && calibratable && (
         <CalibrationScreen
@@ -143,7 +150,7 @@ export function App({ runtime }: { runtime: Runtime }) {
         )}
 
         {(s.phase === "Executing" || (s.execution && ["Completed", "Cancelled", "Error"].includes(s.phase) && s.confirmed?.option.kind === "DESKTOP_ACTION")) && (
-          <ExecutionPanel label={s.confirmed?.option.label ?? ""} event={s.execution} phase={s.phase} decision={s.decision} />
+          <ExecutionPanel label={s.confirmed?.option.label ?? ""} event={s.execution} phase={s.phase} decision={s.decision} hideMock={DEMO} />
         )}
 
         {s.phase === "Completed" && s.confirmed?.option.kind === "SPEAK" && <section className="done">✓ Dicho</section>}
