@@ -95,9 +95,9 @@ const TARGET_POS: Record<CalibrationStep["target"], CSSProperties> = {
 };
 
 const SQUARE_COLOR: Record<StepState["phase"], string> = {
-  countdown: "#3a4466",
-  active: "#ffb020",
-  done: "#2ecc71",
+  countdown: "var(--surface-2)",
+  active: "var(--accent)",
+  done: "var(--text)",
 };
 
 export function CalibrationScreen({ source, onDone, onCancel }: Props) {
@@ -220,7 +220,7 @@ function Running({ state, total, faceOk, source, onCancel }: { state: StepState;
           Cancelar
         </button>
       )}
-      <h1 style={{ ...styles.instruction, top: step.target === "up" ? "20%" : "12%", color: phase === "done" ? "#2ecc71" : "#ffffff" }}>{text}</h1>
+      <h1 style={{ ...styles.instruction, top: step.target === "up" ? "20%" : "12%", color: phase === "done" ? "var(--accent)" : "var(--text)" }}>{text}</h1>
       {phase === "countdown" && (
         <>
           <p style={{ ...styles.number, top: step.target === "up" ? "34%" : "26%" }}>{state.countdown}</p>
@@ -233,7 +233,6 @@ function Running({ state, total, faceOk, source, onCancel }: { state: StepState;
           ...styles.square,
           ...TARGET_POS[step.target],
           background: SQUARE_COLOR[phase],
-          boxShadow: `0 0 50px ${SQUARE_COLOR[phase]}`,
         }}
       >
         {phase === "active" && <div style={{ ...styles.squareFill, height: `${(1 - state.phaseProgress) * 100}%` }} />}
@@ -336,20 +335,20 @@ const styles: Record<string, CSSProperties> = {
     position: "fixed",
     inset: 0,
     zIndex: 1000,
-    background: "#0b1020",
-    color: "#ffffff",
+    background: "var(--bg)",
+    color: "var(--text)",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    fontFamily: "system-ui, sans-serif",
+    fontFamily: "var(--font)",
     overflow: "auto",
   },
-  counter: { position: "absolute", top: "3vh", left: "3vw", fontSize: "2.2vw", opacity: 0.8, margin: 0 },
-  instruction: { position: "absolute", left: 0, right: 0, margin: 0, fontSize: "6.5vw", fontWeight: 900, textAlign: "center", letterSpacing: "0.02em" },
-  number: { position: "absolute", margin: 0, fontSize: "11vw", fontWeight: 900, lineHeight: 1, color: "#ffb020" },
-  hint: { position: "absolute", margin: "0 8vw", fontSize: "2.6vw", textAlign: "center", opacity: 0.9 },
-  warn: { position: "absolute", top: "50%", margin: 0, fontSize: "3vw", color: "#ffb020", fontWeight: 800 },
+  counter: { position: "absolute", top: "3vh", left: "3vw", fontSize: "2.2vw", color: "var(--text-2)", margin: 0 },
+  instruction: { position: "absolute", left: 0, right: 0, margin: 0, fontSize: "min(6.5vw, 11vh)", fontWeight: 800, textAlign: "center" },
+  number: { position: "absolute", margin: 0, fontSize: "min(11vw, 16vh)", fontWeight: 800, lineHeight: 1, color: "var(--text)" },
+  hint: { position: "absolute", margin: "0 8vw", fontSize: "min(2.6vw, 4.4vh)", textAlign: "center", color: "var(--text-2)" },
+  warn: { position: "absolute", bottom: "5.5vh", left: "50%", transform: "translateX(-50%)", margin: 0, fontSize: "min(2vw, 3.2vh)", lineHeight: 1.3, color: "var(--text)", fontWeight: 600, whiteSpace: "nowrap" },
   square: {
     position: "absolute",
     width: "8vw",
@@ -357,33 +356,33 @@ const styles: Record<string, CSSProperties> = {
     marginLeft: "-4vw",
     marginTop: "-4vw",
     borderRadius: 12,
-    border: "0.4vw solid #ffffff",
+    border: "0.4vw solid var(--text)",
     boxSizing: "border-box",
     overflow: "hidden",
     display: "flex",
     alignItems: "flex-end",
-    transition: "background 0.15s",
+    transition: "opacity 0.15s",
   },
-  squareFill: { width: "100%", background: "#ffffff55" },
-  bar: { position: "absolute", bottom: "4vh", left: "10vw", right: "10vw", height: "1.2vh", background: "#ffffff33", borderRadius: 8 },
-  barFill: { height: "100%", background: "#4dd4ff", borderRadius: 8 },
-  barsLive: { position: "absolute", bottom: "8vh", width: "44vw", fontSize: "1.2vw", opacity: 0.85 },
+  squareFill: { width: "100%", background: "rgba(244, 241, 236, 0.35)" },
+  bar: { position: "absolute", bottom: "4vh", left: "10vw", right: "10vw", height: 4, background: "var(--surface-2)", borderRadius: 2 },
+  barFill: { height: "100%", background: "var(--accent)", borderRadius: 2 },
+  barsLive: { position: "absolute", bottom: "10.5vh", width: "44vw", fontSize: "1.2vw", color: "var(--text-2)" },
   result: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1.6vh", maxWidth: "88vw", padding: "4vh 0" },
-  title: { fontSize: "4.5vw", margin: 0 },
+  title: { fontSize: "4.5vw", fontWeight: 800, margin: 0 },
   table: { fontSize: "2.2vw", fontVariantNumeric: "tabular-nums", borderCollapse: "collapse" },
   cell: { padding: "0.6vh 1.5vw" },
   retryCell: { display: "inline-flex", alignItems: "center", gap: "1vw" },
-  good: { color: "#2ecc71", fontWeight: 800 },
-  bad: { color: "#ffb020", fontWeight: 700, fontSize: "1.7vw" },
-  error: { fontSize: "1.9vw", color: "#ffb020", margin: 0, textAlign: "center" },
-  hintStatic: { fontSize: "1.8vw", margin: 0, opacity: 0.85, textAlign: "center" },
-  browBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1vh", padding: "1.5vh 2vw", border: "2px solid #9fb3e8", borderRadius: 14 },
+  good: { color: "var(--accent)", fontWeight: 800 },
+  bad: { color: "var(--danger)", fontWeight: 600, fontSize: "1.7vw" },
+  error: { fontSize: "1.9vw", color: "var(--danger)", margin: 0, textAlign: "center" },
+  hintStatic: { fontSize: "1.8vw", margin: 0, color: "var(--text-2)", textAlign: "center" },
+  browBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1vh", padding: "1.5vh 2vw", background: "var(--surface)", borderRadius: 12 },
   barsResult: { width: "60vw", fontSize: "1.5vw" },
   buttons: { display: "flex", gap: "2vw", marginTop: "1vh" },
   // Botones con fondo propio: no heredan colores globales.
-  button: { fontSize: "2.2vw", padding: "1.1vh 2.6vw", borderRadius: 14, cursor: "pointer", fontWeight: 700, fontFamily: "inherit" },
-  secondary: { background: "#24304f", color: "#ffffff", border: "2px solid #9fb3e8" },
-  primary: { background: "#4dd4ff", color: "#0b1020", border: "2px solid #4dd4ff", fontWeight: 900 },
+  button: { fontSize: "2.2vw", padding: "1.1vh 2.6vw", borderRadius: 12, cursor: "pointer", fontWeight: 600, fontFamily: "inherit" },
+  secondary: { background: "var(--surface-2)", color: "var(--text)", border: "1px solid var(--line)" },
+  primary: { background: "var(--accent)", color: "var(--accent-ink)", border: "1px solid var(--accent)", fontWeight: 800 },
   disabled: { opacity: 0.45, cursor: "not-allowed" },
   small: { fontSize: "1.5vw", padding: "0.6vh 1.2vw" },
   cancel: { position: "absolute", top: "3vh", right: "3vw", fontSize: "1.6vw" },

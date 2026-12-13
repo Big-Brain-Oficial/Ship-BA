@@ -1,268 +1,345 @@
-/* Pensado para leerse a 70 cm y proyectado: letra grande, alto contraste, pocas cosas a la vez. */
+/* Hablar con los ojos · interfaz para comunicarse con la mirada.
+   Reglas: tres zonas fijas que nunca se pisan, sin scroll, un solo acento para "lo que se está
+   eligiendo", ámbar solo para urgencias y rojo solo para errores. Jerarquía con tamaño, peso y
+   espacio, no con cajas. Todo sale de los tokens de :root. */
+
 :root {
-  --bg: #0e1116;
-  --panel: #161b22;
-  --line: #2a313c;
-  --text: #f2f4f7;
-  --muted: #8b95a3;
-  --accent: #3dd6b0;
-  --accent-ink: #062a22;
-  --warn: #f5b84b;
-  --danger: #ff6b6b;
-  --radius: 22px;
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Color: fondo casi negro levemente cálido, superficies un escalón más claras. */
+  --bg: #121110;
+  --surface: #1c1a18;
+  --surface-2: #272421;
+  --line: #3a3632;
+  --text: #f4f1ec; /* 16.7:1 sobre --bg */
+  --text-2: #b3aca2; /* 8.4:1 sobre --bg, 7.7:1 sobre --surface */
+  --text-3: #8f887e; /* 5.4:1 sobre --bg, 4.9:1 sobre --surface */
+  --accent: #45d6a8; /* lo que se está eligiendo · 10.3:1 sobre --bg */
+  --accent-ink: #06261b; /* texto sobre el acento · 8.8:1 */
+  --accent-soft: #17342b; /* superficie elegida · el texto sigue en --text */
+  --warn: #f2b24c; /* SOLO urgencias · 10.1:1 sobre --bg */
+  --warn-ink: #2a1a00;
+  --warn-soft: #3a2c14;
+  --danger: #ff8070; /* SOLO errores · 7.6:1 sobre --bg */
+
+  /* Espacios de 8 px. */
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --s5: 48px;
+  --s6: 64px;
+
+  /* Dos radios. */
+  --r1: 12px;
+  --r2: 24px;
+
+  /* Una tipografía del sistema, tres pesos, cinco tamaños. */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --w-regular: 400;
+  --w-medium: 600;
+  --w-bold: 800;
+  --f1: 16px;
+  --f2: 20px;
+  --f3: 28px;
+  --f4: 40px;
+  --f5: 64px;
+
+  /* Tamaños que cambian con la pantalla (ver media query de abajo). */
+  --option-size: var(--f5);
+  --said-size: var(--f5);
+  --camera-w: 176px;
+  --drawer-w: 400px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --t: 180ms;
+
+  font-family: var(--font);
+  font-weight: var(--w-regular);
   color: var(--text);
   background: var(--bg);
+  -webkit-font-smoothing: antialiased;
 }
-* { box-sizing: border-box; }
-body { margin: 0; }
-button { font: inherit; color: inherit; cursor: pointer; }
-.fatal { color: var(--danger); padding: 2rem; }
 
-.app { display: grid; grid-template-columns: 1fr; min-height: 100vh; }
-.app.with-harness { grid-template-columns: 1fr 360px; }
-.stage { position: relative; display: flex; flex-direction: column; padding: 24px 32px 0; min-height: 100vh; }
-
-.topbar { display: flex; align-items: center; gap: 12px; min-height: 48px; }
-.pill { padding: 8px 16px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-weight: 600; font-size: 18px; }
-.pill-Confirming, .pill-Speaking { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.pill-Executing { border-color: var(--accent); color: var(--accent); }
-.pill-Error, .pill-warn { border-color: var(--warn); color: var(--warn); }
-.camera-slot { margin-left: auto; }
-.camera { width: 200px; border-radius: 14px; transform: scaleX(-1); border: 1px solid var(--line); }
-
-/* Escuchando */
-.home { flex: 1; position: relative; display: grid; place-items: center; }
-.listening { display: grid; place-items: center; gap: 24px; text-align: center; }
-.pulse { width: 96px; height: 96px; border-radius: 50%; background: var(--accent); opacity: 0.85; animation: pulse 1.8s ease-in-out infinite; }
-@keyframes pulse { 0%, 100% { transform: scale(0.85); opacity: 0.5; } 50% { transform: scale(1); opacity: 0.95; } }
-.partial { font-size: 34px; max-width: 18ch; color: var(--muted); margin: 0; }
-.hint { position: absolute; font-size: 24px; color: var(--muted); padding: 14px 20px; border: 1px dashed var(--line); border-radius: 16px; }
-.hint-up { top: 8px; left: 50%; transform: translateX(-50%); color: var(--warn); border-color: var(--warn); }
-.hint-left { left: 0; top: 50%; transform: translateY(-50%); }
-.hint-right { right: 0; top: 50%; transform: translateY(-50%); }
-
-/* Elegir */
-.choose { flex: 1; display: flex; flex-direction: column; gap: 18px; padding-top: 12px; }
-.question { margin: 0; font-size: 36px; font-weight: 600; line-height: 1.2; }
-.question small { display: block; font-size: 18px; color: var(--muted); font-weight: 500; margin-bottom: 6px; }
-.more { align-self: center; font-size: 20px; color: var(--muted); padding: 6px 18px; border: 1px solid var(--line); border-radius: 999px; }
-.cards { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; padding-bottom: 24px; min-height: 320px; }
-.card {
-  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 14px;
-  background: var(--panel); border: 2px solid var(--line); border-radius: var(--radius);
-  padding: 36px; text-align: left; transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
-}
-.card .arrow { font-size: 28px; color: var(--muted); }
-.card .label { font-size: 46px; font-weight: 650; line-height: 1.12; }
-.card .tag { position: absolute; top: 18px; right: 22px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
-.card.active { border-color: var(--accent); background: rgba(61, 214, 176, 0.12); box-shadow: 0 0 0 6px rgba(61, 214, 176, 0.18); transform: scale(1.02); }
-.card.urgent .label { color: var(--warn); }
-.card.empty { background: transparent; border-style: dashed; }
-.card.skeleton { display: grid; place-items: center; font-size: 48px; color: var(--line); animation: shimmer 1.2s ease-in-out infinite; }
-@keyframes shimmer { 50% { opacity: 0.45; } }
-.confirm-hint { font-size: 20px; color: var(--accent); font-weight: 600; }
-
-/* Hablando */
-.speaking, .done { flex: 1; display: grid; place-items: center; align-content: center; gap: 24px; text-align: center; }
-.said { font-size: 56px; font-weight: 700; max-width: 20ch; margin: 0; }
-.speaking small, .execution small { color: var(--muted); font-size: 18px; }
-.wave { display: flex; gap: 8px; height: 60px; align-items: center; }
-.wave i { width: 10px; height: 100%; background: var(--accent); border-radius: 6px; animation: wave 0.9s ease-in-out infinite; }
-.wave i:nth-child(2) { animation-delay: 0.1s; } .wave i:nth-child(3) { animation-delay: 0.2s; }
-.wave i:nth-child(4) { animation-delay: 0.3s; } .wave i:nth-child(5) { animation-delay: 0.4s; }
-@keyframes wave { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
-.done { font-size: 48px; font-weight: 700; color: var(--accent); }
-.done.muted { color: var(--muted); }
-.done.error { color: var(--warn); font-size: 32px; }
-
-/* Ejecutando */
-.execution { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 18px; max-width: 760px; margin: 0 auto; width: 100%; }
-.execution h2 { font-size: 48px; margin: 0; }
-.bar { height: 16px; background: var(--panel); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
-.bar > div { height: 100%; background: var(--accent); transition: width 300ms ease; }
-.step { font-size: 26px; margin: 0; }
-.decision { font-size: 18px; color: var(--muted); margin: 0; font-family: ui-monospace, Menlo, monospace; }
-.paused { color: var(--warn); font-size: 24px; font-weight: 600; margin: 0; }
-.ok { color: var(--accent); font-size: 32px; font-weight: 700; margin: 0; }
-.fail { color: var(--danger); font-size: 24px; margin: 0; }
-.muted { color: var(--muted); }
-
-/* Ayuda rápida */
-.quickhelp { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 0 20px; border-top: 1px solid var(--line); }
-.quickhelp button { background: transparent; border: 1px solid var(--warn); color: var(--warn); border-radius: 14px; padding: 10px 16px; font-size: 17px; font-weight: 600; }
-.quickhelp button:hover { background: var(--warn); color: #241600; }
-
-/* Panel de pruebas */
-.harness { background: var(--panel); border-left: 1px solid var(--line); padding: 16px; font-size: 14px; overflow-y: auto; max-height: 100vh; position: sticky; top: 0; }
-.harness header { display: flex; justify-content: space-between; align-items: center; }
-.harness h4 { margin: 18px 0 8px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
-.harness button { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
-.harness input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
-.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.badge { font-size: 11px; padding: 3px 8px; border-radius: 6px; font-weight: 700; }
-.badge.mock { background: #3a2a0a; color: var(--warn); }
-.badge.real { background: #0a3a2e; color: var(--accent); }
-.pad { display: grid; grid-template-columns: repeat(5, auto); gap: 6px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.chips button { font-size: 12px; }
-.tiny { font-size: 12px; color: var(--muted); margin: 6px 0; }
-.ranking, .log { padding-left: 18px; margin: 0; font-size: 12px; display: grid; gap: 4px; }
-.ranking span { color: var(--muted); }
-.log-effect { color: var(--muted); } .log-metric { color: var(--accent); } .log-error { color: var(--danger); }
-
-/* ---------- Modo demo (?demo): proyector, se lee a 4 metros ---------- */
-.app.demo { --muted: #b4bdc9; --line: #3a4350; cursor: none; }
-.app.demo button { cursor: none; }
-.app.demo, .app.demo .stage { overflow: hidden; }
-.app.demo .stage { padding: 32px 48px 0; }
-.app.demo .topbar { min-height: 72px; gap: 18px; }
-.app.demo .pill { font-size: 34px; padding: 12px 28px; border-width: 3px; }
-.app.demo .camera { width: 260px; }
-/* Diagnóstico y aviso de teclado son del equipo: no van al proyector. */
-.app.demo .camera-slot details, .app.demo .topbar > span:not(.pill) { display: none; }
-.app.demo .pulse { width: 140px; height: 140px; }
-.app.demo .partial { font-size: 52px; color: var(--text); }
-.app.demo .hint { font-size: 36px; padding: 18px 26px; border-width: 3px; border-style: solid; }
-.app.demo .question { font-size: 58px; }
-.app.demo .question small { font-size: 28px; }
-.app.demo .more { font-size: 30px; padding: 10px 26px; }
-.app.demo .cards { gap: 40px; }
-.app.demo .card { border-width: 4px; padding: 44px; }
-.app.demo .card .arrow { font-size: 44px; }
-.app.demo .card .label { font-size: 66px; }
-.app.demo .card .tag { font-size: 22px; }
-.app.demo .card.active { box-shadow: 0 0 0 10px rgba(61, 214, 176, 0.3); }
-.app.demo .confirm-hint { font-size: 32px; }
-.app.demo .said { font-size: 84px; }
-.app.demo .speaking small, .app.demo .execution small { font-size: 28px; }
-.app.demo .wave { height: 90px; }
-.app.demo .wave i { width: 16px; }
-.app.demo .done { font-size: 80px; }
-.app.demo .done.error { font-size: 52px; }
-.app.demo .execution { max-width: 1100px; gap: 26px; }
-.app.demo .execution h2 { font-size: 72px; }
-.app.demo .bar { height: 28px; }
-.app.demo .step { font-size: 40px; }
-.app.demo .decision { font-size: 28px; color: var(--text); }
-.app.demo .paused { font-size: 36px; }
-.app.demo .ok { font-size: 56px; }
-.app.demo .fail { font-size: 38px; }
-.app.demo .quickhelp { gap: 16px; padding: 20px 0 28px; }
-.app.demo .quickhelp button { font-size: 24px; padding: 12px 18px; border-width: 2px; }
-/* El fondo acompaña la fase: se distingue el estado aunque no se lea la pastilla. */
-.app.demo.phase-Confirming .stage, .app.demo.phase-Speaking .stage { box-shadow: inset 0 0 0 10px var(--accent); }
-.app.demo.phase-Executing .stage { box-shadow: inset 0 0 0 10px rgba(61, 214, 176, 0.45); }
-.app.demo.phase-Error .stage { box-shadow: inset 0 0 0 10px var(--warn); }
-
-/* Métricas (D6): chicas, abajo a la derecha, sin robar atención. */
-.metrics { position: fixed; right: 16px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; color: var(--muted); opacity: 0.85; pointer-events: none; font-variant-numeric: tabular-nums; }
-.metrics b { color: var(--accent); font-weight: 700; }
-.app.demo .metrics { font-size: 18px; right: 24px; bottom: 14px; }
-.app.demo .quickhelp { padding-right: 230px; }
-.app:not(.demo) .quickhelp { padding-right: 190px; }
-
-/* Anillo del gesto (A5): se llena mientras se sostiene la mirada. */
-.more { position: relative; }
-.gesture-progress { position: absolute; width: 64px; height: 64px; top: -22px; right: -22px; display: grid; place-items: center; pointer-events: none; }
-.card .gesture-progress { width: 120px; height: 120px; top: auto; bottom: 22px; right: 22px; }
-.gesture-progress svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-.gesture-progress circle { fill: rgba(14, 17, 22, 0.85); stroke-width: 9; }
-.gesture-progress .track { stroke: var(--line); }
-.gesture-progress .fill { fill: none; stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 60ms linear; }
-.gesture-progress span { position: relative; font-size: 24px; font-weight: 700; color: var(--accent); }
-.card .gesture-progress span { font-size: 40px; }
-.gesture-progress.g-UP .fill { stroke: var(--warn); }
-.gesture-progress.g-UP span { color: var(--warn); }
-.gesture-progress.done { transform: scale(1.08); }
-.app.demo .gesture-progress { width: 84px; height: 84px; top: -30px; right: -30px; }
-.app.demo .card .gesture-progress { width: 150px; height: 150px; top: auto; bottom: 26px; right: 26px; }
-
-/* Ayuda rápida: siempre identificable como urgencia. */
-.qh-title { flex-basis: 100%; font-size: 13px; color: var(--warn); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; margin-bottom: -2px; }
-.app.menu-quick_help .question small { color: var(--warn); }
-.app.menu-quick_help .card { border-color: rgba(245, 184, 75, 0.45); }
-.app.menu-quick_help .card.active { border-color: var(--warn); background: rgba(245, 184, 75, 0.14); box-shadow: 0 0 0 6px rgba(245, 184, 75, 0.25); }
-.app.menu-quick_help .gesture-progress .fill { stroke: var(--warn); }
-.speaking.urgent .said { color: var(--warn); }
-.speaking.urgent .wave i { background: var(--warn); }
-.urgent-tag { margin: 0; padding: 8px 20px; border-radius: 999px; background: var(--warn); color: #241600; font-weight: 800; font-size: 20px; text-transform: uppercase; letter-spacing: 0.08em; animation: urgent-blink 1s ease-in-out infinite; }
-@keyframes urgent-blink { 50% { opacity: 0.55; } }
-
-/* En demo: la ayuda rápida se lee de lejos y la pantalla entera avisa la urgencia. */
-.app.demo .qh-title { font-size: 20px; }
-.app.demo.menu-quick_help.phase-Selecting .stage,
-.app.demo.menu-quick_help.phase-Confirming .stage,
-.app.demo.urgent-speech .stage { box-shadow: inset 0 0 0 12px var(--warn); }
-.app.demo.menu-quick_help .question small { font-size: 40px; font-weight: 800; }
-.app.demo.menu-quick_help .card .label { font-size: 72px; }
-.app.demo .urgent-tag { font-size: 34px; padding: 12px 32px; }
-.app.demo .speaking.urgent .said { font-size: 96px; }
-.app.urgent-speech .pill-Speaking { background: var(--warn); border-color: var(--warn); color: #241600; }
-.hint .gesture-progress { right: -46px; }
-.app.demo .hint .gesture-progress { right: -60px; }
-
-/* Portada del pitch (?demo): se va con cualquier gesto, tecla o clic. */
-.splash { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; gap: 48px; text-align: center; padding: 48px; background-color: var(--bg); background-image: radial-gradient(ellipse at center, #141b24 0%, var(--bg) 70%); cursor: none; }
-.splash > * { animation: splash-in 600ms ease-out both; }
-.splash h1 { margin: 0; font-size: clamp(64px, 9vw, 168px); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
-.splash p { margin: 0; font-size: clamp(28px, 3.2vw, 56px); color: var(--muted); line-height: 1.4; }
-.splash b { color: var(--accent); font-weight: 800; }
-@keyframes splash-in { from { opacity: 0; } to { opacity: 1; } }
-
-/* ---------- Modo demo en pantallas chicas (1366x768, 1280x720) ----------
-   1920x1080 no entra en esta media query: allá todo queda como está.
-   Las indicaciones dejan de ser absolutas (se pisaban con el círculo) y pasan a una grilla;
-   la app mide exactamente la ventana y nada empuja más allá (sin scroll). */
+/* Pantallas chicas (1366x768, 1280x720, o Chrome sin pantalla completa). */
 @media (max-width: 1599px), (max-height: 899px) {
-  .app.demo { height: 100vh; height: 100dvh; min-height: 0; }
-  .app.demo .stage { height: 100%; min-height: 0; padding: 18px 32px 0; }
-  .app.demo .topbar { min-height: 52px; }
-  .app.demo .pill { font-size: 26px; padding: 8px 20px; }
-  .app.demo .camera { width: 180px; }
-
-  /* Escuchando: grilla ↑ / ← círculo → */
-  .app.demo .home {
-    min-height: 0; display: grid; gap: 16px 24px; padding: 12px 0;
-    grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: ". up ." "left center right"; place-items: center;
+  :root {
+    --option-size: var(--f4);
+    --said-size: var(--f4);
+    --camera-w: 144px;
+    --drawer-w: 360px;
   }
-  .app.demo .hint { position: relative; inset: auto; transform: none; font-size: 26px; padding: 12px 20px; }
-  .app.demo .hint-up { grid-area: up; }
-  .app.demo .hint-left { grid-area: left; }
-  .app.demo .hint-right { grid-area: right; }
-  .app.demo .listening { grid-area: center; gap: 16px; }
-  .app.demo .pulse { width: 96px; height: 96px; }
-  .app.demo .partial { font-size: 38px; }
-  .app.demo .hint .gesture-progress { width: 64px; height: 64px; top: -24px; right: -24px; }
+}
 
-  /* Elegir y confirmar */
-  .app.demo .choose { min-height: 0; gap: 12px; padding-top: 4px; }
-  .app.demo .question { font-size: 36px; }
-  .app.demo .question small { font-size: 22px; }
-  .app.demo.menu-quick_help .question small { font-size: 28px; }
-  .app.demo .more { font-size: 22px; padding: 6px 20px; }
-  .app.demo .cards { min-height: 0; gap: 24px; padding-bottom: 16px; }
-  .app.demo .card { padding: 28px; gap: 10px; }
-  .app.demo .card .arrow { font-size: 32px; }
-  .app.demo .card .label, .app.demo.menu-quick_help .card .label { font-size: 46px; }
-  .app.demo .confirm-hint { font-size: 24px; }
-  .app.demo .card .gesture-progress { width: 104px; height: 104px; bottom: 18px; right: 18px; }
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+p, h1, h2 { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.fatal { color: var(--danger); padding: var(--s4); font-size: var(--f2); }
+.dir { font-size: 0.7em; color: var(--text-3); font-weight: var(--w-regular); }
 
-  /* Hablar y hacer */
-  .app.demo .speaking, .app.demo .done { min-height: 0; gap: 16px; }
-  .app.demo .said, .app.demo .speaking.urgent .said { font-size: 56px; }
-  .app.demo .urgent-tag { font-size: 24px; padding: 8px 22px; }
-  .app.demo .wave { height: 60px; }
-  .app.demo .done { font-size: 60px; }
-  .app.demo .execution { min-height: 0; gap: 16px; }
-  .app.demo .execution h2 { font-size: 48px; }
-  .app.demo .step { font-size: 28px; }
-  .app.demo .decision { font-size: 22px; }
+/* ---------- Tres zonas ---------- */
+.app {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.app.demo { cursor: none; }
+.app.demo button { cursor: none; }
 
-  /* Ayuda rápida y métricas: una línea más baja */
-  .app.demo .quickhelp { gap: 10px; padding: 12px 190px 16px 0; }
-  .app.demo .qh-title { font-size: 15px; }
-  .app.demo .quickhelp button { font-size: 18px; padding: 8px 14px; }
-  .app.demo .metrics { font-size: 14px; right: 16px; bottom: 10px; }
+/* Barra superior: estado a la izquierda, métricas y cámara chica a la derecha. */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s5);
+  min-height: 88px;
+}
+.status { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.status-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--text-3); flex: none; }
+.status-label { font-size: var(--f3); font-weight: var(--w-medium); white-space: nowrap; }
+.status-face { font-size: var(--f2); color: var(--text-2); padding-left: var(--s2); border-left: 2px solid var(--line); }
+.phase-Selecting .status-dot, .phase-Confirming .status-dot, .phase-Speaking .status-dot, .phase-Executing .status-dot, .phase-Completed .status-dot { background: var(--accent); }
+.phase-Error .status-dot { background: var(--danger); }
+.menu-quick_help.phase-Selecting .status-dot, .menu-quick_help.phase-Confirming .status-dot, .urgent-speech .status-dot { background: var(--warn); }
+
+.metrics { margin-left: auto; display: flex; gap: var(--s3); font-size: var(--f1); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.metrics b { color: var(--text); font-weight: var(--w-medium); }
+.metrics + .camera-slot, .metrics + span { margin-left: 0; }
+.camera-slot, .topbar > span:last-child { margin-left: auto; }
+.topbar > span:last-child { font-size: var(--f1); color: var(--text-3); }
+.camera { display: block; width: var(--camera-w); aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r1); transform: scaleX(-1); background: var(--surface); }
+
+/* Escenario: el contenido de cada fase. */
+.stage { min-height: 0; display: grid; padding: 0 var(--s5); }
+.stage > section { min-height: 0; }
+
+/* Barra inferior: ayuda rápida. Ámbar porque son urgencias. */
+.quickhelp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  padding: var(--s2) var(--s5) var(--s3);
+  border-top: 1px solid var(--line);
+}
+.qh-title { font-size: var(--f1); font-weight: var(--w-medium); color: var(--warn); margin-right: var(--s1); white-space: nowrap; }
+.quickhelp button {
+  font-size: var(--f2);
+  font-weight: var(--w-medium);
+  color: var(--warn);
+  background: var(--surface);
+  border: 0;
+  border-radius: var(--r1);
+  padding: var(--s1) var(--s2);
+  white-space: nowrap;
+  transition: background-color var(--t) var(--ease);
+}
+.quickhelp button:hover { background: var(--warn-soft); }
+
+/* ---------- Escuchando: calmo ---------- */
+.home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: ". up ." "left center right";
+  align-items: center;
+  gap: var(--s3);
+  padding-bottom: var(--s5);
+}
+.hint {
+  position: relative;
+  font-size: var(--f3);
+  color: var(--text-2);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r1);
+  white-space: nowrap;
+}
+.hint-up { grid-area: up; justify-self: center; color: var(--warn); }
+.hint-up .dir { color: var(--warn); }
+.hint-left { grid-area: left; justify-self: start; margin-left: calc(-1 * var(--s3)); }
+.hint-right { grid-area: right; justify-self: end; margin-right: calc(-1 * var(--s3)); }
+.listening { grid-area: center; justify-self: center; text-align: center; }
+.partial { font-size: var(--f4); font-weight: var(--w-regular); color: var(--text-2); line-height: 1.25; max-width: 20ch; }
+
+/* ---------- Eligiendo / Confirmando ---------- */
+.choose { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--s3); padding-bottom: var(--s4); }
+.choose-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s4); }
+.question { font-size: var(--f3); font-weight: var(--w-medium); line-height: 1.25; min-width: 0; }
+.question small { display: block; font-size: var(--f2); font-weight: var(--w-regular); color: var(--text-2); margin-bottom: var(--s1); }
+.question span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-quick_help .question small { color: var(--warn); font-weight: var(--w-medium); }
+.more { position: relative; font-size: var(--f2); color: var(--text-2); padding: var(--s1) var(--s2); border-radius: var(--r1); white-space: nowrap; flex: none; }
+
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); min-height: 0; }
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--s5);
+  border: 0;
+  border-radius: var(--r2);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  transition: opacity var(--t) var(--ease), transform var(--t) var(--ease), background-color var(--t) var(--ease);
+}
+.card.side-left { align-items: flex-start; text-align: left; }
+.card.side-right { align-items: flex-end; text-align: right; }
+.card .arrow { position: absolute; top: var(--s3); font-size: var(--f2); color: var(--text-3); }
+.card.side-left .arrow { left: var(--s3); }
+.card.side-right .arrow { right: var(--s3); }
+.card .label { font-size: var(--option-size); font-weight: var(--w-bold); line-height: 1.1; overflow-wrap: anywhere; }
+.card .tag { font-size: var(--f1); color: var(--text-2); }
+.card.empty { background: transparent; }
+.card.skeleton .label { font-size: var(--f3); font-weight: var(--w-regular); color: var(--text-3); }
+.card.urgent .label { color: var(--warn); }
+
+/* Resaltada (eligiendo): un escalón más fuerte. */
+.card.active { background: var(--accent-soft); }
+.card.urgent.active { background: var(--warn-soft); }
+
+/* Confirmando: la elegida claramente más fuerte, la otra apagada. */
+.cards.confirming .card.active { background: var(--accent); color: var(--accent-ink); transform: scale(1.01); }
+.cards.confirming .card.active .arrow, .cards.confirming .card.active .tag { color: var(--accent-ink); }
+.cards.confirming .card.urgent.active { background: var(--warn); }
+.cards.confirming .card.urgent.active .label { color: var(--warn-ink); }
+.cards.confirming .card:not(.active) { opacity: 0.32; }
+.confirm-hint { font-size: var(--f2); font-weight: var(--w-medium); }
+
+/* ---------- Anillo del gesto: un borde que se completa por dentro ---------- */
+.gesture-progress { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.gesture-progress rect { x: 3px; y: 3px; width: calc(100% - 6px); height: calc(100% - 6px); rx: calc(var(--r2) - 3px); fill: none; stroke-width: 6px; }
+.hint .gesture-progress rect, .more .gesture-progress rect { rx: calc(var(--r1) - 3px); stroke-width: 4px; }
+.gesture-progress .gp-track { stroke: transparent; }
+.gesture-progress .gp-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 80ms linear; }
+.cards.confirming .card.active .gesture-progress .gp-fill { stroke: var(--accent-ink); }
+.gesture-progress.g-UP .gp-fill, .menu-quick_help .gesture-progress .gp-fill { stroke: var(--warn); }
+.menu-quick_help .cards.confirming .card.active .gesture-progress .gp-fill { stroke: var(--warn-ink); }
+
+/* ---------- Hablando: el texto dicho, grande ---------- */
+.speaking, .done { display: flex; flex-direction: column; justify-content: center; gap: var(--s3); padding-bottom: var(--s5); max-width: 1400px; }
+.eyebrow { font-size: var(--f2); font-weight: var(--w-medium); color: var(--text-2); }
+.speaking .eyebrow { color: var(--accent); }
+.speaking.urgent .eyebrow { color: var(--warn); }
+.said { font-size: var(--said-size); font-weight: var(--w-bold); line-height: 1.12; max-width: 24ch; }
+.speaking.urgent .said { color: var(--warn); }
+.aside { font-size: var(--f2); color: var(--text-2); }
+.done-text { font-size: var(--f4); font-weight: var(--w-bold); line-height: 1.15; max-width: 28ch; }
+.done .eyebrow { color: var(--accent); }
+.done.muted .done-text { color: var(--text-2); }
+.done.error .eyebrow, .done.error .done-text { color: var(--danger); }
+.done.error .done-text { font-size: var(--f3); }
+
+/* ---------- Haciendo: barra fina y el paso actual ---------- */
+.execution { display: flex; flex-direction: column; justify-content: center; gap: var(--s2); padding-bottom: var(--s5); max-width: 1100px; width: 100%; }
+.execution .eyebrow { color: var(--accent); }
+.execution h2 { font-size: var(--f4); font-weight: var(--w-bold); line-height: 1.15; margin-bottom: var(--s2); }
+.bar { height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--accent); transform-origin: left center; transition: transform var(--t) var(--ease); }
+.step { font-size: var(--f3); margin-top: var(--s1); }
+.decision { font-size: var(--f2); color: var(--text-2); }
+.paused { font-size: var(--f2); color: var(--text); font-weight: var(--w-medium); }
+.execution small { font-size: var(--f2); color: var(--text-2); }
+.ok { font-size: var(--f3); font-weight: var(--w-bold); color: var(--accent); }
+.fail { font-size: var(--f2); color: var(--danger); }
+.muted { color: var(--text-2); }
+
+/* ---------- Portada del pitch (?demo) ---------- */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s4);
+  padding: var(--s6) max(var(--s6), 8vw);
+  background: var(--bg);
+  cursor: none;
+}
+.splash h1 { font-size: clamp(var(--f5), 8vw, 152px); font-weight: var(--w-bold); line-height: 1; letter-spacing: -0.02em; }
+.splash p { font-size: var(--f4); color: var(--text-2); line-height: 1.35; max-width: 32ch; }
+.splash b { color: var(--text); font-weight: var(--w-bold); }
+.splash > * { animation: fade-in 200ms var(--ease) both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Cajón de desarrollo (H): se superpone, no empuja ---------- */
+.harness {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  width: var(--drawer-w);
+  overflow-y: auto;
+  padding: var(--s3);
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--text);
+  animation: drawer-in var(--t) var(--ease) both;
+}
+@keyframes drawer-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+.harness header { display: flex; justify-content: space-between; align-items: center; font-size: var(--f1); }
+.harness h4 { margin: var(--s3) 0 var(--s1); color: var(--text-2); font-size: 13px; font-weight: var(--w-medium); }
+.harness button { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.harness button:hover { border-color: var(--text-3); }
+.harness input { width: 100%; padding: var(--s1) 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+.harness input::placeholder { color: var(--text-3); }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.badge { font-size: 12px; padding: 3px 8px; border-radius: 6px; font-weight: var(--w-medium); }
+.badge.mock { background: var(--surface-2); color: var(--warn); }
+.badge.real { background: var(--accent-soft); color: var(--accent); }
+.pad { display: grid; grid-template-columns: repeat(5, auto); gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s1); }
+.chips button { font-size: 12px; }
+.tiny { font-size: 12px; color: var(--text-2); margin: 6px 0; }
+.ranking, .log { padding-left: 18px; margin: 0; font-size: 12px; display: grid; gap: 4px; }
+.ranking span { color: var(--text-2); }
+.log-effect { color: var(--text-2); }
+.log-metric { color: var(--accent); }
+.log-error { color: var(--danger); }
+
+/* Diagnóstico ocular (CameraPreview, Integrante 1): solo estilo. Vive en el cajón: sin H no se ve;
+   con H se ancla abajo del cajón y el panel de pruebas le deja lugar. */
+.camera-slot details { display: none; }
+.app.with-harness .camera-slot details {
+  display: block;
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 41;
+  width: var(--drawer-w);
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: var(--s2) var(--s3) var(--s3);
+  background: var(--surface-2);
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--text);
+}
+.app.with-harness:has(.camera-slot details[open]) .harness { bottom: 55vh; }
+.app.with-harness .camera-slot details[open] { height: 55vh; }
+/* Cerrado, el título del diagnóstico queda abajo del cajón: el panel le deja lugar. */
+.app.with-harness:has(.camera-slot details:not([open])) .harness { padding-bottom: 72px; }
+.camera-slot summary { cursor: pointer; font-size: var(--f1); font-weight: var(--w-medium); color: var(--text); padding: var(--s1) 0; }
+.camera-slot details p { margin: var(--s1) 0; color: var(--text-2); }
+.camera-slot details label { display: flex; align-items: center; justify-content: space-between; gap: var(--s1); margin: 6px 0; font-variant-numeric: tabular-nums; }
+.camera-slot details meter { width: 140px; }
+.camera-slot details fieldset { border: 1px solid var(--line); border-radius: 8px; margin: var(--s2) 0 0; padding: var(--s1) 12px 12px; }
+.camera-slot details legend { color: var(--text-2); padding: 0 6px; }
+.camera-slot details input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.camera-slot details button { margin-top: var(--s1); background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px; padding: 6px 12px; font-weight: var(--w-medium); }
+
+/* ---------- Movimiento mínimo ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .cards.confirming .card.active { transform: none; }
 }

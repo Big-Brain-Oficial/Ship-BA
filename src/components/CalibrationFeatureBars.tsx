@@ -38,7 +38,7 @@ function Bar({ label, value, min, max, marks, active }: BarProps) {
             ...s.fill,
             left: `${Math.min(zero, v)}%`,
             width: `${Math.abs(v - zero)}%`,
-            background: active ? "#5ee87d" : "#4dd4ff",
+            background: active ? "var(--accent)" : "var(--text-2)",
           }}
         />
         {marks.map((m, i) => (
@@ -73,12 +73,12 @@ export function CalibrationFeatureBars({ source, thresholds, upSource, style }: 
 }
 
 const s: Record<string, CSSProperties> = {
-  box: { display: "flex", flexDirection: "column", gap: 8, width: "100%", fontFamily: "system-ui, sans-serif", color: "inherit" },
+  box: { display: "flex", flexDirection: "column", gap: 8, width: "100%", fontFamily: "var(--font)", color: "inherit" },
   row: { display: "grid", gridTemplateColumns: "7em 1fr 3.5em", alignItems: "center", gap: 10 },
-  label: { opacity: 0.8 },
-  track: { position: "relative", height: 18, background: "#ffffff1f", borderRadius: 6, overflow: "hidden" },
+  label: { color: "var(--text-2)" },
+  track: { position: "relative", height: 18, background: "var(--surface-2)", borderRadius: 6, overflow: "hidden" },
   fill: { position: "absolute", top: 0, bottom: 0 },
-  mark: { position: "absolute", top: -2, bottom: -2, width: 3, marginLeft: -1.5, background: "#ffb84d" },
+  mark: { position: "absolute", top: -2, bottom: -2, width: 3, marginLeft: -1.5, background: "var(--text)" },
   value: { textAlign: "right", fontVariantNumeric: "tabular-nums" },
-  warn: { margin: 0, color: "#ffb84d" },
+  warn: { margin: 0, color: "var(--text)" },
 };
