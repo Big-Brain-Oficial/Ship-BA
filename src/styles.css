@@ -9,13 +9,13 @@
   --surface: #1c1a18;
   --surface-2: #272421;
   --line: #3a3632;
-  --text: #f4f1ec; /* 16.9:1 sobre --bg */
-  --text-2: #b3aca2; /* 8.4:1 sobre --bg, 7.4:1 sobre --surface */
-  --text-3: #8f887e; /* 5.3:1 sobre --bg: solo para texto secundario chico */
-  --accent: #45d6a8; /* lo que se está eligiendo · 10.6:1 sobre --bg */
-  --accent-ink: #06261b; /* texto sobre el acento · 9.6:1 */
+  --text: #f4f1ec; /* 16.7:1 sobre --bg */
+  --text-2: #b3aca2; /* 8.4:1 sobre --bg, 7.7:1 sobre --surface */
+  --text-3: #8f887e; /* 5.4:1 sobre --bg, 4.9:1 sobre --surface */
+  --accent: #45d6a8; /* lo que se está eligiendo · 10.3:1 sobre --bg */
+  --accent-ink: #06261b; /* texto sobre el acento · 8.8:1 */
   --accent-soft: #17342b; /* superficie elegida · el texto sigue en --text */
-  --warn: #f2b24c; /* SOLO urgencias · 10.3:1 sobre --bg */
+  --warn: #f2b24c; /* SOLO urgencias · 10.1:1 sobre --bg */
   --warn-ink: #2a1a00;
   --warn-soft: #3a2c14;
   --danger: #ff8070; /* SOLO errores · 7.6:1 sobre --bg */
