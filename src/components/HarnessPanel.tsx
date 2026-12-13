@@ -68,7 +68,7 @@ export function HarnessPanel({ runtime, state, onClose }: { runtime: Runtime; st
 
       <h4>Estado</h4>
       <p className="tiny">
-        fase <b>{state.phase}</b> · menú {state.menu ?? "—"} · página {state.page + 1} · turnos {state.turns.length}
+        fase <b>{state.phase}</b> · modo {state.mode} · menú {state.menu ?? "—"} · página {state.page + 1} · turnos {state.turns.length}
       </p>
       <p className="tiny">
         pregunta→opciones <b>{m.lastSuggestMs ?? "—"} ms</b> · voz <b>{m.lastSpeakMs ?? "—"} ms</b> · <b>{m.lastWpm ?? "—"}</b> palabras/min

@@ -1,7 +1,7 @@
 // Módulo D · Pantalla principal. Dueño: Integrante 4.
 import { useCallback, useEffect, useState } from "react";
 import type { Runtime } from "../modules/core/runtime.ts";
-import { visibleOptions } from "../modules/core/index.ts";
+import { visibleOptions, type AppMode } from "../modules/core/index.ts";
 import { config } from "../config/index.ts";
 import { useCoreState } from "./useCoreState.ts";
 import { OptionCards } from "./OptionCards.tsx";
@@ -90,15 +90,18 @@ export function App({ runtime }: { runtime: Runtime }) {
   const showExecution =
     s.phase === "Executing" || (s.execution !== null && ["Completed", "Cancelled", "Error"].includes(s.phase) && s.confirmed?.option.kind === "DESKTOP_ACTION");
   const pick = (id: string): void => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" });
+  const go = (mode: AppMode): void => runtime.orch.dispatch({ type: "GO", mode });
+  const atHome = s.phase === "Listening" && s.mode === "home";
+  const lastPage = pages <= s.page + 1;
 
   // Tres zonas fijas que nunca se pisan: barra superior, escenario y ayuda rápida.
   // Splash, calibración y el cajón de desarrollo (H) se superponen sin mover el layout.
   return (
-    <div className={`app phase-${s.phase} menu-${s.menu ?? "none"} ${urgentSpeech ? "urgent-speech" : ""} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
+    <div className={`app phase-${s.phase} mode-${s.mode} menu-${s.menu ?? "none"} ${urgentSpeech ? "urgent-speech" : ""} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
       <header className="topbar">
         <div className="status" role="status">
           <span className="status-dot" aria-hidden="true" />
-          <span className="status-label">{s.phase === "Listening" && paused ? "Escucha en pausa" : PHASE_LABEL[s.phase]}</span>
+          <span className="status-label">{atHome ? "Inicio" : s.phase === "Listening" && paused ? "Escucha en pausa" : PHASE_LABEL[s.phase]}</span>
           {s.faceLost && <span className="status-face">No te veo</span>}
         </div>
         {(DEMO || !harness) && <MetricsBadge metrics={runtime.orch.metrics} />}
@@ -106,13 +109,38 @@ export function App({ runtime }: { runtime: Runtime }) {
       </header>
 
       <main className="stage">
-        {s.phase === "Listening" && (
+        {atHome && (
+          <section className="start">
+            <div className="hint hint-up start-up">
+              <span className="dir">↑</span> Ayuda urgente{ringOn("up")}
+            </div>
+            <h1 className="start-title">¿Qué querés hacer?</h1>
+            <div className="modules">
+              <button className="card module side-left" onClick={() => go("conversation")}>
+                <span className="arrow" aria-hidden="true">←</span>
+                <span className="module-num">Módulo 1</span>
+                <span className="label">Conversar</span>
+                <span className="tag">Respondo lo que me preguntan</span>
+                {ringOn("left")}
+              </button>
+              <button className="card module side-right" onClick={() => go("computer")}>
+                <span className="arrow" aria-hidden="true">→</span>
+                <span className="module-num">Módulo 2</span>
+                <span className="label">Usar mi compu</span>
+                <span className="tag">Música, videos y más</span>
+                {ringOn("right")}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {s.phase === "Listening" && s.mode === "conversation" && (
           <section className="home">
             <div className="hint hint-up">
               <span className="dir">↑</span> Ayuda rápida{ringOn("up")}
             </div>
             <div className="hint hint-left">
-              <span className="dir">←</span> Hacer algo en la compu{ringOn("left")}
+              <span className="dir">←</span> Volver al inicio{ringOn("left")}
             </div>
             <div className="listening">
               <p className="partial">{paused ? "No estoy escuchando" : s.partialTranscript || "Escuchando la conversación…"}</p>
@@ -132,7 +160,8 @@ export function App({ runtime }: { runtime: Runtime }) {
                 {s.menu === "answers" && s.transcript && <span>“{s.transcript}”</span>}
               </h2>
               <div className="more">
-                <span className="dir">↑</span> {s.phase === "Confirming" ? "volver" : pages > s.page + 1 || s.menu === "answers" ? "otras" : "salir"}
+                <span className="dir">↑</span>{" "}
+                {s.phase === "Confirming" ? "volver" : !lastPage || s.menu === "answers" ? "otras" : s.mode === "computer" ? "volver al inicio" : "salir"}
                 {ringOn("up")}
               </div>
             </div>

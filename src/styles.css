@@ -343,3 +343,20 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .cards.confirming .card.active { transform: none; }
 }
+
+/* ---------- Inicio: dos módulos ---------- */
+.start {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--s3);
+  padding-bottom: var(--s5);
+}
+.start-title { font-size: var(--f4); font-weight: var(--w-bold); line-height: 1.15; }
+.start-up { grid-area: auto; justify-self: center; }
+.modules { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); width: 100%; min-height: 0; }
+.module .module-num { font-size: var(--f2); font-weight: var(--w-medium); color: var(--accent); }
+.module .label { font-size: var(--option-size); }
+.module .tag { font-size: var(--f2); }
+.module:hover { background: var(--surface-2); }

@@ -96,7 +96,7 @@ test("clic del cuidador en ayuda rápida confirma al instante desde cualquier fa
 });
 
 test("acción de escritorio: solo se lanza después de confirmar", () => {
-  const { s: s1, effects: e1 } = run([g("LEFT")]);
+  const { s: s1, effects: e1 } = run([g("RIGHT")]); // → desde Inicio: Módulo 2
   assert.equal(s1.phase, "Generating");
   const load = e1.find((e) => e.type === "LOAD_ACTIONS") as { requestId: number };
   const action: IntentOption = { id: "x", kind: "DESKTOP_ACTION", label: "Poner música", source: "choice_engine", payload: { actionId: "music", goal: "música" } };
@@ -120,8 +120,8 @@ test("durante la ejecución: cara perdida pausa, parpadeo reanuda, ↑ cancela",
   assert.ok(t.effects.some((e) => e.type === "CANCEL_TASK" && e.taskId === "task-1"));
 });
 
-test("con el escritorio apagado, ← no rompe: muestra error y vuelve", () => {
-  const t = reduce(initialState(), g("LEFT"), { ...ctx, desktopEnabled: false });
+test("con el escritorio apagado, → desde Inicio no rompe: muestra error y vuelve", () => {
+  const t = reduce(initialState(), g("RIGHT"), { ...ctx, desktopEnabled: false });
   assert.equal(t.state.phase, "Error");
   assert.ok(t.effects.some((e) => e.type === "SCHEDULE_RESET"));
 });
@@ -149,7 +149,7 @@ function inSpeaking(): CoreState {
   return run([g("BLINK_LONG")], inConfirming()).s;
 }
 function inExecuting(): CoreState {
-  const s1 = run([g("LEFT")]).s;
+  const s1 = run([g("RIGHT")]).s; // → desde Inicio: Módulo 2
   return run([{ type: "OPTIONS_READY", requestId: s1.requestId, options: [action] }, g("LEFT"), g("BLINK_LONG")], s1).s;
 }
 
@@ -180,7 +180,7 @@ test("cancelar · Eligiendo respuestas: ↑ pide otras y ↑ de nuevo cancela", 
 
 test("cancelar · Eligiendo en un menú: ↑ en la última página vuelve a Escuchando", () => {
   const pages = Math.ceil(FREQUENT.length / ctx.pageSize);
-  const t = run([g("RIGHT"), ...Array.from({ length: pages }, () => g("UP"))]);
+  const t = run([g("LEFT"), g("RIGHT"), ...Array.from({ length: pages }, () => g("UP"))]); // ← Módulo 1, → frases
   assert.equal(t.s.phase, "Listening");
   assert.equal(t.s.menu, null);
 });
@@ -279,6 +279,149 @@ test("el parpadeo largo solo pausa la escucha en Escuchando", () => {
   ] as const) {
     const t = reduce(s0, g("BLINK_LONG"), ctx);
     assert.equal(t.effects.some((e) => e.type === "TOGGLE_LISTENING"), false, `desde ${name}`);
+  }
+});
+
+// ---------- Inicio y módulos ----------
+
+const music: IntentOption = { id: "m", kind: "DESKTOP_ACTION", label: "Poner música", source: "choice_engine", payload: { actionId: "music", goal: "música" } };
+const actionsPage = (n: number): IntentOption[] => Array.from({ length: n }, (_, i) => ({ ...music, id: `m${i}`, label: `Acción ${i}` }));
+const module1 = (): CoreState => ({ ...initialState(), mode: "conversation" });
+/** Módulo 2 con el menú de acciones cargado. */
+function inModule2(options: IntentOption[] = [music]): CoreState {
+  const s1 = run([g("RIGHT")]).s;
+  return run([{ type: "OPTIONS_READY", requestId: s1.requestId, options }], s1).s;
+}
+
+test("inicio: la app arranca en la pantalla de inicio, escuchando", () => {
+  const s = initialState();
+  assert.equal(s.phase, "Listening");
+  assert.equal(s.mode, "home");
+});
+
+test("inicio: ← entra a conversar (Módulo 1) sin pedir nada", () => {
+  const { s, effects } = run([g("LEFT")]);
+  assert.equal(s.phase, "Listening");
+  assert.equal(s.mode, "conversation");
+  assert.deepEqual(effects, []);
+});
+
+test("inicio: → entra a usar la compu (Módulo 2) directo al menú de acciones", () => {
+  const { s, effects } = run([g("RIGHT")]);
+  assert.equal(s.mode, "computer");
+  assert.equal(s.phase, "Generating");
+  assert.equal(s.menu, "actions");
+  assert.ok(effects.some((e) => e.type === "LOAD_ACTIONS"));
+  const ready = inModule2();
+  assert.equal(ready.phase, "Selecting");
+  assert.equal(ready.menu, "actions");
+});
+
+test("inicio: ↑ abre la ayuda urgente y, al terminar, vuelve al inicio", () => {
+  const { s } = run([g("UP")]);
+  assert.equal(s.menu, "quick_help");
+  assert.equal(s.mode, "home");
+  const t = run([g("LEFT"), g("BLINK_LONG"), { type: "SPEECH_DONE" }, { type: "RESET" }], s);
+  assert.ok(t.effects.some((e) => e.type === "SPEAK" && e.urgent));
+  assert.equal(t.s.phase, "Listening");
+  assert.equal(t.s.mode, "home");
+});
+
+test("inicio: una pregunta oída pasa a conversar y genera respuestas", () => {
+  const { s, effects } = run([{ type: "TRANSCRIPT", text: "¿Cómo estás?", final: true }]);
+  assert.equal(s.mode, "conversation");
+  assert.equal(s.phase, "Generating");
+  assert.ok(effects.some((e) => e.type === "GENERATE"));
+});
+
+test("Módulo 1: ← vuelve al inicio (ya no abre acciones)", () => {
+  const { s, effects } = run([g("LEFT")], module1());
+  assert.equal(s.phase, "Listening");
+  assert.equal(s.mode, "home");
+  assert.equal(effects.some((e) => e.type === "LOAD_ACTIONS"), false);
+});
+
+test("Módulo 1: → frases rápidas y ↑ ayuda urgente", () => {
+  assert.equal(run([g("RIGHT")], module1()).s.menu, "frequent");
+  assert.equal(run([g("UP")], module1()).s.menu, "quick_help");
+});
+
+test("Módulo 1: la pregunta oída sigue generando respuestas y al terminar vuelve a Módulo 1", () => {
+  const { s: s1, effects } = run([{ type: "TRANSCRIPT", text: "¿Querés un mate?", final: true }], module1());
+  assert.equal(s1.phase, "Generating");
+  const gen = effects.find((e) => e.type === "GENERATE") as { requestId: number };
+  const done = run([{ type: "OPTIONS_READY", requestId: gen.requestId, options: answers }, g("LEFT"), g("BLINK_LONG"), { type: "SPEECH_DONE" }, { type: "RESET" }], s1).s;
+  assert.equal(done.phase, "Listening");
+  assert.equal(done.mode, "conversation");
+});
+
+test("Módulo 1: el parpadeo largo sigue pausando la escucha (también en inicio)", () => {
+  assert.deepEqual(reduce(module1(), g("BLINK_LONG"), ctx).effects, [{ type: "TOGGLE_LISTENING" }]);
+  assert.deepEqual(reduce(initialState(), g("BLINK_LONG"), ctx).effects, [{ type: "TOGGLE_LISTENING" }]);
+});
+
+test("Módulo 2: ↑ sin más páginas vuelve al inicio; con más páginas, primero pasa de página", () => {
+  const one = run([g("UP")], inModule2());
+  assert.equal(one.s.phase, "Listening");
+  assert.equal(one.s.mode, "home");
+  const two = run([g("UP")], inModule2(actionsPage(3)));
+  assert.equal(two.s.phase, "Selecting");
+  assert.equal(two.s.page, 1);
+  const out = run([g("UP")], two.s);
+  assert.equal(out.s.mode, "home");
+});
+
+test("Módulo 2: lo que se oye no saca de las acciones ni genera respuestas", () => {
+  const { s, effects } = run([{ type: "TRANSCRIPT", text: "¿Qué hora es?", final: true }], inModule2());
+  assert.equal(s.phase, "Selecting");
+  assert.equal(s.menu, "actions");
+  assert.equal(effects.length, 0);
+});
+
+test("Módulo 2: después de hacer la tarea vuelve al inicio", () => {
+  const s0 = run([g("LEFT"), g("BLINK_LONG")], inModule2()).s;
+  assert.equal(s0.phase, "Executing");
+  const done = run([{ type: "EXECUTION", event: { taskId: s0.taskId!, status: "SUCCEEDED", progress: 1, message: "", timestamp: 0 } }, { type: "RESET" }], s0).s;
+  assert.equal(done.phase, "Listening");
+  assert.equal(done.mode, "home");
+});
+
+test("Módulo 2: con el escritorio apagado muestra error y vuelve al inicio", () => {
+  const t = reduce(initialState(), g("RIGHT"), { ...ctx, desktopEnabled: false });
+  assert.equal(t.state.phase, "Error");
+  assert.equal(reduce(t.state, { type: "RESET" }, ctx).state.mode, "home");
+});
+
+test("clic en los módulos: GO lleva a cada uno y de vuelta al inicio", () => {
+  assert.equal(run([{ type: "GO", mode: "conversation" }]).s.mode, "conversation");
+  const pc = run([{ type: "GO", mode: "computer" }]);
+  assert.equal(pc.s.menu, "actions");
+  assert.ok(pc.effects.some((e) => e.type === "LOAD_ACTIONS"));
+  const back = run([{ type: "GO", mode: "home" }], module1()).s;
+  assert.equal(back.mode, "home");
+  assert.equal(back.phase, "Listening");
+});
+
+test("ayuda urgente por clic: siempre se abre; corta la voz o la tarea en curso", () => {
+  const fromSpeaking = run([{ type: "OPEN_MENU", menu: "quick_help" }], inSpeaking());
+  assert.equal(fromSpeaking.s.menu, "quick_help");
+  assert.equal(fromSpeaking.s.phase, "Selecting");
+  assert.ok(fromSpeaking.effects.some((e) => e.type === "CANCEL_SPEECH"));
+  const s0 = inExecuting();
+  const fromExec = run([{ type: "OPEN_MENU", menu: "quick_help" }], s0);
+  assert.equal(fromExec.s.menu, "quick_help");
+  assert.equal(fromExec.s.taskId, null);
+  assert.ok(fromExec.effects.some((e) => e.type === "CANCEL_TASK" && e.taskId === s0.taskId));
+});
+
+test("ayuda urgente por mirada: ↑ desde Escuchando en inicio y en Módulo 1, nunca inaccesible", () => {
+  for (const s0 of [initialState(), module1()]) assert.equal(reduce(s0, g("UP"), ctx).state.menu, "quick_help");
+  // Desde cualquier otra fase, ↑ repetido siempre termina en Escuchando, donde ↑ abre la ayuda.
+  for (const s0 of [inGenerating(), inSelecting(), inConfirming(), inSpeaking(), inExecuting(), inModule2(actionsPage(5))]) {
+    let s = s0;
+    for (let i = 0; i < 8 && s.phase !== "Listening"; i++) s = settle(run([g("UP")], s));
+    assert.equal(s.phase, "Listening");
+    assert.equal(reduce(s, g("UP"), ctx).state.menu, "quick_help");
   }
 });
 
