@@ -337,6 +337,9 @@ export class TaskExecutor {
     let before: { status: string; title: string } | null = null;
     return {
       operation: chosen ? `Poner "${chosen.title}"` : "Poner la música",
+      // Regla: un archivo observado de la carpeta permitida, reversible con pausa. La seguridad la da el código;
+      // Jev se usa para lo semántico (qué pista), y esa es la decisión que queda a la vista.
+      skipProvider: true,
       open: async () => {
         before = await a.mediaState(); // foto previa: lo que ya sonaba no cuenta como éxito
         await a.playMedia(op.root, file);

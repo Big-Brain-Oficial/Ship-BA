@@ -7,7 +7,7 @@ import { HttpError, readJson, sendJson, type Route } from "../../../server/http.
 import type { ServerEnv } from "../../../server/env.ts";
 import { buildCatalog } from "./catalog.ts";
 import { loadDesktopProfile } from "./profile.ts";
-import { availableActions, rankActions } from "./choice-engine.ts";
+import { availableActions, rankActions, toIntentOptions } from "./choice-engine.ts";
 import type { DecisionProvider } from "./providers/decision-provider.ts";
 import { JevDecisionProvider } from "./providers/jev-provider.ts";
 import { MockDecisionProvider } from "./providers/mock-provider.ts";
@@ -65,14 +65,8 @@ export function createDesktopModule(env: ServerEnv) {
           }
         }
         const ranked = rankActions(catalog, history.read(), now, { jevProbabilities, mediaKeys: adapter.canPressMediaKeys }).slice(0, limit);
-        const options: IntentOption[] = ranked.map((r) => ({
-          id: `act-${r.action.id}-${now.toString(36)}`,
-          kind: "DESKTOP_ACTION",
-          label: r.action.label,
-          source: "choice_engine",
-          score: r.score,
-          payload: { actionId: r.action.id, goal: r.action.goal },
-        }));
+        // Las variantes de música ("Música tranquila", "Música con energía") salen como opciones propias.
+        const options: IntentOption[] = toIntentOptions(ranked, now.toString(36), limit);
         const body: ActionOptionsResponse = {
           options,
           ranking: ranked.map((r) => ({ actionId: r.action.id, score: r.score, reasons: r.reasons })),

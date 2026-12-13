@@ -2,7 +2,7 @@
 // Decide qué acciones mostrar según lo que la persona repite: frecuencia, recencia y hora del día.
 // Jev (opcional) suma una probabilidad según el contexto; el motor nunca depende de Jev para funcionar.
 
-import type { ExecutionStatus } from "../../contracts/index.ts";
+import type { ExecutionStatus, IntentOption } from "../../contracts/index.ts";
 import type { DesktopAction } from "./catalog.ts";
 
 export interface ActionHistoryEntry {
@@ -112,6 +112,27 @@ export function rankActions(
       return { action, score: round(score), reasons };
     })
     .sort((a, b) => b.score - a.score || b.action.priority - a.action.priority);
+}
+
+/**
+ * Convierte el ranking en opciones para la interfaz. Una acción con variantes (música) se ofrece como
+ * varias opciones con el mismo actionId y otro goal: la persona elige con la mirada qué quiere escuchar,
+ * y Jev interpreta ese objetivo al ejecutar. Contrato sin cambios (IntentOption DESKTOP_ACTION).
+ */
+export function toIntentOptions(ranked: readonly RankedAction[], stamp: string, limit: number): IntentOption[] {
+  return ranked
+    .flatMap((r) => {
+      const variants = r.action.intents?.length ? r.action.intents : [{ label: r.action.label, goal: r.action.goal }];
+      return variants.map((v, i) => ({
+        id: `act-${r.action.id}${variants.length > 1 ? `-${i}` : ""}-${stamp}`,
+        kind: "DESKTOP_ACTION" as const,
+        label: v.label,
+        source: "choice_engine" as const,
+        score: r.score,
+        payload: { actionId: r.action.id, goal: v.goal },
+      }));
+    })
+    .slice(0, limit);
 }
 
 function circularHourDistance(a: number, b: number): number {

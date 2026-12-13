@@ -67,3 +67,23 @@ test("contexto: si el sistema no puede mandar teclas multimedia (macOS/Linux), n
     assert.ok(!ids.some((id) => id.startsWith("media-")));
   }
 });
+
+// ---------- Opciones para la mirada: variantes de música con su objetivo ----------
+
+import { toIntentOptions } from "../src/modules/desktop-execution/choice-engine.ts";
+
+test("opciones: la música se ofrece como variantes con el mismo actionId y su objetivo", () => {
+  const opts = toIntentOptions(rankActions(DESKTOP_CATALOG, [], NOW), "x", 4);
+  assert.deepEqual(opts.slice(0, 2).map((o) => [o.label, o.payload]), [
+    ["Música tranquila", { actionId: "music", goal: "Quiero escuchar algo tranquilo" }],
+    ["Música con energía", { actionId: "music", goal: "Prefiero música más energética" }],
+  ]);
+  assert.equal(new Set(opts.map((o) => o.id)).size, opts.length);
+  assert.equal(opts.length, 4);
+});
+
+test("opciones: una acción sin variantes sale como siempre", () => {
+  const opts = toIntentOptions(rankActions(DESKTOP_CATALOG, [], NOW), "x", 8);
+  const news = opts.find((o) => "actionId" in o.payload && o.payload.actionId === "news");
+  assert.ok(news && news.label.startsWith("Noticias"));
+});

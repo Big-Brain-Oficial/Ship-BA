@@ -118,15 +118,33 @@ La clave de TypeSafe vive solo en el `.env` de la máquina que corre el servidor
 4. `npm run dev` (no `node ThinkPad.mjs --iniciar`: obliga a dry-run). En `http://localhost:8787/api/health` tiene que decir `"decision": "jev"` y `"desktop": "enabled"`.
 5. En Chrome, `http://localhost:5173`: **←** acciones, elegir con ←/→, **Espacio** confirma. "Poner música" tiene que sonar y el panel mostrar "Jev: … confianza X%". **↑** durante la cuenta regresiva cancela; **F** simula perder la cara (pausa).
 
+## Música elegida por Jev: el caso de demo
+
+**Qué aporta Jev:** la persona confirma con la mirada una intención ("Música tranquila") y Jev decide **qué pista** de las que existen corresponde a ese objetivo. Abrir el reproductor lo hace el código; interpretar la intención y elegir el contenido, Jev.
+
+1. `/api/actions/options` ofrece las variantes del perfil (`music.intents`) como opciones propias: **"Música tranquila"** → `goal: "Quiero escuchar algo tranquilo"`, **"Música con energía"** → `goal: "Prefiero música más energética"`. Mismo `actionId: "music"`, sin cambio de contratos; el core ya pasa `payload.goal` a la tarea.
+2. El ejecutor lista las pistas **reales** de `data/demo-musica/` con su descripción (`musica.json` solo describe archivos existentes; una pista sin descripción usa su nombre).
+3. Jev `choice` con esas pistas como criterios y el `goal` como estado.
+4. La respuesta tiene que ser uno de esos archivos (si no, `NOT_ALLOWED`: nunca se ejecuta algo inventado).
+5. Si Jev está seguro y le saca ≥ 0,15 a la segunda: suena **esa** pista y se verifica que Windows informe ese título.
+6. Si duda, no responde o el objetivo es el genérico: suena la lista completa (la acción que la persona confirmó) y el panel dice por qué. Nunca elige al azar.
+7. La seguridad de la música es una regla (archivo observado de la carpeta permitida, reversible con pausa): no se le pide a Jev una segunda opinión, así la decisión que queda a la vista en el panel es la elección de la pista.
+
+Los mensajes dicen quién decidió: "Jev eligió…" solo con Jev real; con el mock dicen "La decisión simulada (mock) eligió…".
+
+**Probado** en Windows 11 por HTTP real (servidor con `DESKTOP_DRY_RUN=false`, proveedor mock): opción "Música con energía" → `mock: Ritmo alegre 0.9` → cuenta regresiva → suena "Ritmo alegre" → `verified: true` → vuelve al comunicador. "Quiero escuchar algo tranquilo" → "Melodía tranquila". **Falta con Jev real** (sin clave).
+
+**Para el Integrante 2 (opcional):** el LLM puede proponer un `DESKTOP_ACTION` con `actionId: "music"` y un `goal` propio ("Quiero cambiar a algo más alegre"); Jev lo interpreta igual.
+
 ## Checklist de la demo multimedia en la ThinkPad
 
 Antes: cerrar el Reproductor multimedia y cualquier video o música que esté sonando. `.env` con `DESKTOP_DRY_RUN=false` (y `DECISION_PROVIDER=jev` si ya hay clave). Correr `npm run dev` (no `ThinkPad.mjs`) y abrir `http://localhost:5173` en Chrome, en su propia ventana.
 
 | # | Paso | Gesto (teclado de respaldo) | Qué tiene que pasar |
 | --- | --- | --- | --- |
-| 1 | Elegir la música | ← acciones; ←/→ hasta la opción de música | La tarjeta muestra la opción |
+| 1 | Elegir la música | ← acciones; ←/→ entre "Música tranquila" y "Música con energía" | La tarjeta muestra la opción |
 | 2 | Confirmar | Parpadeo largo (Espacio) | Cuenta regresiva "Abriendo en 2… 1…" |
-| 3 | Empieza a sonar | — | Se escucha; el panel dice "Sonando: …" con `verified: true` |
+| 3 | Jev elige y empieza a sonar | — | El panel muestra "Jev eligió: …" y después "Sonando la elegida por Jev: …" con `verified: true` |
 | 4 | Vuelve al comunicador | — | La ventana de la app queda adelante y los gestos siguen andando |
 | 5 | Pausar y seguir | ← acciones → "Pausar o seguir" → parpadeo | "En pausa" / "Sonando de nuevo", verificados |
 | 6 | Volumen y siguiente | "Bajar el volumen", "Siguiente tema" | Se nota el cambio (`verified: false`: Windows no lo informa) |

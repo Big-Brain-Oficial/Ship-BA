@@ -688,14 +688,16 @@ test("música (Jev): un archivo inventado por el modelo nunca se ejecuta", async
   assert.equal(adapter.played.length, 0);
 });
 
-test("música (Jev): la denegación de seguridad se respeta aunque Jev haya elegido", async () => {
-  const provider = new ScriptedProvider({ choose: answer("02-ritmo-alegre.wav", 0.9, { "02-ritmo-alegre.wav": 0.9 }), yesNo: () => Promise.resolve(0.1) });
+test("música (Jev): la seguridad la da la regla (archivo observado); la decisión visible es la pista elegida", async () => {
+  const provider = new ScriptedProvider({ choose: answer("02-ritmo-alegre.wav", 0.9, { "02-ritmo-alegre.wav": 0.9 }), yesNo: () => Promise.reject(new Error("no debería consultarse")) });
   const { executor, adapter } = setupWith(provider, { countdownStepMs: 0 });
   executor.start(musicGoal("Prefiero música más energética"));
   const events = collect(executor, "t1");
-  await waitFor(() => events.at(-1)?.status === "FAILED");
-  assert.equal(events.at(-1)?.error?.code, "UNSAFE");
-  assert.equal(adapter.played.length, 0);
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.played, ["02-ritmo-alegre.wav"]);
+  const decisions = events.filter((e) => e.decision);
+  assert.equal(decisions.length, 1);
+  assert.equal(decisions[0]?.decision?.answer, "Ritmo alegre");
 });
 
 test("música: el objetivo genérico de la acción no consulta a Jev (regla: suena la lista)", async () => {
@@ -704,7 +706,7 @@ test("música: el objetivo genérico de la acción no consulta a Jev (regla: sue
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.deepEqual(adapter.played, ["lista.m3u"]);
-  assert.ok(!events.some((e) => e.message.includes("Jev")));
+  assert.ok(!events.some((e) => e.decision), "sin decisiones de Jev");
 });
 
 test("pistas: los candidatos son los archivos reales; la descripción no inventa pistas", () => {
