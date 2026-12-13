@@ -57,10 +57,10 @@ test("Módulo 1: el jurado pregunta, dos miradas, la notebook responde", async (
   orch.stop();
 });
 
-test("Módulo 2: ← acciones, elegir, confirmar, se ejecuta y queda en el historial", async () => {
+test("Módulo 2: → desde Inicio, elegir, confirmar, se ejecuta y queda en el historial", async () => {
   const { orch, gestures, adapter, history } = build();
   await orch.start();
-  gestures.gesture("LEFT");
+  gestures.gesture("RIGHT");
   await waitFor(() => orch.state.phase === "Selecting" && orch.state.menu === "actions");
   gestures.gesture("RIGHT");
   gestures.gesture("BLINK_LONG");
@@ -73,7 +73,7 @@ test("Módulo 2: ← acciones, elegir, confirmar, se ejecuta y queda en el histo
 test("Módulo 2: si se pierde la cara se pausa, y ↑ cancela", async () => {
   const { orch, gestures, adapter } = build();
   await orch.start();
-  gestures.gesture("LEFT");
+  gestures.gesture("RIGHT"); // → desde Inicio: Módulo 2
   await waitFor(() => orch.state.phase === "Selecting");
   gestures.gesture("LEFT");
   gestures.gesture("BLINK_LONG");

@@ -2,10 +2,15 @@
 // PURA: (estado, evento) → (estado nuevo, efectos). Sin red, sin DOM, sin timers. Se testea en Node.
 // El orquestador ejecuta los efectos y devuelve los resultados como eventos.
 //
+// Modos (viven en CoreState, no en los contratos): Inicio, Módulo 1 (conversar) y Módulo 2 (usar la compu).
+//
 // Gestos (ver docs/ARCHITECTURE.md):
-//   Listening : ↑ ayuda rápida · → frases frecuentes · ← acciones en la compu · parpadeo largo reanuda la escucha
-//               (y la pausa, con VITE_BLINK_PAUSE=true)
-//               (pregunta oída → respuestas)
+//   Listening en Inicio   : ← conversar (Módulo 1) · → usar mi compu (Módulo 2: menú de acciones) · ↑ ayuda urgente
+//                           (pregunta oída → pasa a conversar y genera respuestas)
+//   Listening en Módulo 1 : ↑ ayuda urgente · → frases frecuentes · ← vuelve al Inicio
+//                           (pregunta oída → respuestas)
+//   En los dos, parpadeo largo reanuda la escucha (y la pausa, con VITE_BLINK_PAUSE=true).
+//   Módulo 2 no tiene Escuchando: al terminar o salir (↑ sin más páginas) vuelve al Inicio.
 //   Selecting : ← / → resalta opción · ↑ otras (siguiente página; en respuestas, pide nuevas)
 //   Confirming: parpadeo largo confirma · ← / → cambia · ↑ vuelve
 //   Speaking  : ↑ corta la voz
@@ -24,8 +29,12 @@ import type {
   TrackingEvent,
 } from "../../contracts/index.ts";
 
+/** Inicio, Módulo 1 (conversar) o Módulo 2 (usar la compu). */
+export type AppMode = "home" | "conversation" | "computer";
+
 export interface CoreState {
   phase: AppPhase;
+  mode: AppMode;
   menu: MenuKind | null;
   options: IntentOption[];
   page: number;
@@ -54,6 +63,8 @@ export type CoreEvent =
   | { type: "OPTIONS_READY"; requestId: number; options: IntentOption[] }
   | { type: "OPTIONS_FAILED"; requestId: number; message: string }
   | { type: "OPEN_MENU"; menu: Exclude<MenuKind, "answers"> }
+  /** Clic en un módulo de la pantalla de inicio (o volver a ella). */
+  | { type: "GO"; mode: AppMode }
   | { type: "PICK"; optionId: string; by: "CLICK" | "KEYBOARD" }
   | { type: "SPEECH_DONE" }
   | { type: "EXECUTION"; event: ExecutionEvent }
@@ -93,6 +104,7 @@ export interface Transition {
 export function initialState(): CoreState {
   return {
     phase: "Listening",
+    mode: "home",
     menu: null,
     options: [],
     page: 0,
@@ -144,11 +156,13 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
   if (ev.type === "TRANSCRIPT") {
     if (!ev.final) return none({ ...s, partialTranscript: ev.text });
     // Una pregunta nueva reemplaza lo que se estaba eligiendo, pero no interrumpe voz ni ejecución.
-    if (s.phase === "Speaking" || s.phase === "Executing" || s.phase === "Confirming") {
+    // En el Módulo 2 se está usando la compu: lo que se oye no saca de ahí.
+    if (s.phase === "Speaking" || s.phase === "Executing" || s.phase === "Confirming" || s.mode === "computer") {
       return none({ ...s, partialTranscript: ev.text });
     }
     const turns = pushTurn(s.turns, { speaker: "partner", text: ev.text, timestamp: ctx.now() }, ctx.maxTurns);
-    return startAnswers({ ...s, transcript: ev.text, partialTranscript: "", turns, rejected: [] });
+    // Desde el Inicio, una pregunta lleva a conversar.
+    return startAnswers({ ...s, mode: "conversation", transcript: ev.text, partialTranscript: "", turns, rejected: [] });
   }
 
   if (ev.type === "OPTIONS_READY") {
@@ -180,7 +194,20 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
     return none(next);
   }
 
-  if (ev.type === "OPEN_MENU") return openMenu(s, ev.menu, ctx);
+  if (ev.type === "OPEN_MENU") {
+    // Ayuda urgente por clic: tiene que poder abrirse siempre. Si había voz o tarea, se cortan primero.
+    const cut: Effect[] = [];
+    if (s.phase === "Speaking") cut.push({ type: "CANCEL_SPEECH" });
+    if (s.phase === "Executing" && s.taskId) cut.push({ type: "CANCEL_TASK", taskId: s.taskId });
+    const base = cut.length ? { ...s, taskId: null } : s;
+    const t = ev.menu === "actions" ? openMenu({ ...base, mode: "computer" }, "actions", ctx) : openMenu(base, ev.menu, ctx);
+    return { state: t.state, effects: [...cut, ...t.effects] };
+  }
+
+  if (ev.type === "GO") {
+    if (ev.mode === "computer") return openMenu({ ...toListening(s), mode: "computer" }, "actions", ctx);
+    return none({ ...toListening(s), mode: ev.mode });
+  }
 
   // ---- Gestos según la fase ----
   const g = ev.event.gesture;
@@ -189,8 +216,13 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
   switch (s.phase) {
     case "Listening":
       if (g === "UP") return openMenu(st, "quick_help", ctx);
-      if (g === "RIGHT") return openMenu(st, "frequent", ctx);
-      if (g === "LEFT") return openMenu(st, "actions", ctx);
+      if (st.mode === "conversation") {
+        if (g === "RIGHT") return openMenu(st, "frequent", ctx);
+        if (g === "LEFT") return none({ ...st, mode: "home" });
+      } else {
+        if (g === "LEFT") return none({ ...st, mode: "conversation" });
+        if (g === "RIGHT") return openMenu({ ...st, mode: "computer" }, "actions", ctx);
+      }
       if (g === "BLINK_LONG") return { state: st, effects: [{ type: "TOGGLE_LISTENING" }] };
       return none(st);
 
@@ -309,10 +341,12 @@ function cancelTask(s: CoreState, ctx: ReducerContext): Transition {
   };
 }
 
+/** Vuelve a Escuchando del modo actual. El Módulo 2 no tiene Escuchando: vuelve al Inicio. */
 function toListening(s: CoreState): CoreState {
   return {
     ...s,
     phase: "Listening",
+    mode: s.mode === "computer" ? "home" : s.mode,
     menu: null,
     options: [],
     page: 0,

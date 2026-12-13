@@ -39,7 +39,8 @@ Se cierra con `Alt+F4`. El servidor queda en la ventana minimizada "Servidor del
 
 | Fase | ← | → | ↑ | Parpadeo largo (Espacio) |
 | --- | --- | --- | --- | --- |
-| Escuchando | Acciones en la compu | Frases rápidas | Ayuda rápida | — |
+| Inicio | Conversar | Usar mi compu | Ayuda rápida | — |
+| Escuchando (Conversar) | Vuelve al inicio | Frases rápidas | Ayuda rápida | — |
 | Eligiendo | Resalta izquierda | Resalta derecha | Otras opciones | — |
 | Confirmando | Cambia | Cambia | Vuelve | **Dice o ejecuta** |
 | Hablando / Haciendo | — | — | Corta / cancela | Reanuda si está en pausa |

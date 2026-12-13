@@ -6,11 +6,11 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 
 | Tiempo | Qué pasa | Qué se dice |
 | --- | --- | --- |
-| 0–15 s | Pantalla en Escuchando | "Con ELA avanzada solo movés los ojos. Con un comunicador por mirada escribís 8 a 10 palabras por minuto; hablando, más de 150." |
-| 15–25 s | Juan frente a la cámara | "Juan no puede hablar. Jurado: háganle cualquier pregunta." |
+| 0–15 s | Pantalla de inicio, con los dos módulos | "Con ELA avanzada solo movés los ojos. Con un comunicador por mirada escribís 8 a 10 palabras por minuto; hablando, más de 150." |
+| 15–25 s | Juan frente a la cámara. No hace falta que elija: la pregunta abre sola Conversar | "Juan no puede hablar. Jurado: háganle cualquier pregunta." |
 | 25–45 s | Pregunta del jurado → 2 opciones → Juan mira a un lado → parpadeo largo → la notebook responde | (silencio: que se escuche la respuesta) |
 | 45–55 s | Segunda pregunta; Juan mira arriba y pide otras | "Siempre puede pedir otras: la IA propone, Juan decide." |
-| 55–75 s | ← acciones → "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música en la compu y la pantalla vuelve sola al comunicador; se ve la decisión de Jev | "Y no solo habla: también hace. Jev verifica que la acción sea segura antes de ejecutarla." |
+| 55–75 s | ← inicio, → "Usar mi compu", "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música en la compu y la pantalla vuelve sola al comunicador; se ve la decisión de Jev | "Y no solo habla: también hace. Jev verifica que la acción sea segura antes de ejecutarla." |
 | 75–85 s | Mostrar la barra de ayuda rápida | "Las urgencias no dependen de internet ni de la IA." |
 | 85–90 s | Cierre | "Pasamos de deletrear a conversar, y de pedir a hacer." |
 
@@ -35,7 +35,7 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 | Qué | Cómo |
 | --- | --- |
 | Modo proyector | `?demo` en la URL: textos grandes, sin panel ni cursor, métricas chicas arriba a la derecha |
-| Portada del pitch | Con `?demo` arranca en "Hablar con los ojos". Cualquier tecla, gesto o clic la cierra **sin hacer nada más** y queda Escuchando. Para volver a verla, recargar |
+| Portada del pitch | Con `?demo` arranca en "Hablar con los ojos". Cualquier tecla, gesto o clic la cierra **sin hacer nada más** y queda en el inicio. Para volver a verla, recargar |
 | Panel de pruebas | `H` (también en modo demo, como salida de emergencia) |
 | Respaldo de gestos | `←` `→` `↑` y `Espacio` (parpadeo largo). Anda **también con MediaPipe** prendido |
 | Simular cara perdida | `F` (pausa una tarea en curso; otra vez `F` la vuelve a encontrar) |

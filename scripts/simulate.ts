@@ -52,7 +52,8 @@ await waitFor(() => orch.state.phase === "Listening", 5000);
 console.log(`  dijo: "${tts.spoken.at(-1)?.text}"`);
 
 console.log("\n▶ Módulo 2 · Actuar en la compu");
-gestures.gesture("LEFT");
+gestures.gesture("LEFT"); // de conversar al inicio
+gestures.gesture("RIGHT"); // usar mi compu
 await waitFor(() => orch.state.phase === "Selecting");
 gestures.gesture("RIGHT");
 gestures.gesture("BLINK_LONG");

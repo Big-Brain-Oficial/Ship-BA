@@ -4,7 +4,7 @@ Texto para decir en voz alta, basado en el guion de [DEMO.md](DEMO.md). Ritmo: u
 
 ## Guion hablado
 
-**0:00 – 0:15 · Problema** [Pantalla en Escuchando]
+**0:00 – 0:15 · Problema** [Pantalla de inicio]
 
 > Con ELA avanzada, lo único que te queda es mover los ojos.
 > Con un comunicador por mirada escribís ocho a diez palabras por minuto.
@@ -25,10 +25,10 @@ Texto para decir en voz alta, basado en el guion de [DEMO.md](DEMO.md). Ritmo: u
 > Si ninguna le sirve, mira arriba y pide otras.
 > La IA propone; Juan decide.
 
-**0:55 – 1:15 · Actuar en la compu** [← acciones → "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música y la pantalla vuelve sola al comunicador; se ve la decisión de Jev]
+**0:55 – 1:15 · Actuar en la compu** [← inicio, → "Usar mi compu", "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música y la pantalla vuelve sola al comunicador; se ve la decisión de Jev]
 
 > Y no solo habla: también hace.
-> Mira a la izquierda, elige poner música, confirma con un parpadeo largo.
+> Entra a usar su compu, elige poner música, confirma con un parpadeo largo.
 > Antes de ejecutar, Jev verifica que la acción sea segura.
 > Y si se arrepiente, mira arriba y se cancela.
 
