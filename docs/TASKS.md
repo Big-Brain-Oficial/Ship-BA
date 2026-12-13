@@ -36,12 +36,12 @@ Depende de: nadie. Entrega a: Integrante 4 (eventos según `GestureEvent`).
 **Hecho de A2**
 
 - [x] Tiempos nuevos: mirada sostenida 600 ms, parpadeo largo 700 ms, pausa entre gestos 900 ms.
-- [x] Un gesto se descarta si hay un hueco entre cuadros. Hoy el límite es 60 ms y **hay que subirlo a ~150 ms**: una caída a 18 fps corta el gesto.
+- [x] Un gesto se descarta si hay un hueco de más de 150 ms entre cuadros (antes 60): una caída a 18 fps ya no lo corta.
 - [x] `setThresholds(t)` ajusta los umbrales en vivo, sin recargar.
 
 **Falta**
 
-- [ ] **A2**: confirmar con una persona el signo de "horizontal" y medir 10 de 10 por gesto y ≤ 1 gesto falso en 2 minutos. Con menos de ~17 fps el límite de 60 ms no deja salir ningún gesto: medir fps primero.
+- [ ] **A2**: confirmar con una persona el signo de "horizontal" y medir 10 de 10 por gesto y ≤ 1 gesto falso en 2 minutos.
 - [ ] **A1**: barras, umbrales y fps en el panel "Diagnóstico ocular" (oculto en `?demo`). Gastón midió 27 fps de promedio, con caídas a 18. Falta confirmarlo en la notebook de la demo.
 - [ ] **A3, para cerrar**: probar la calibración guiada (ya en `main`, dura unos 35 s) con una persona y comparar A2 antes y después.
 - [ ] **A3 · "arriba" débil** (decidido: el mínimo de 0,15 y el valor de fábrica 0,4 se quedan): con 0,4 no hubo UP involuntarios; con 0,021 sí. Quien no llegue con la mirada usa las cejas. Respaldo: tecla ↑.
