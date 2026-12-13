@@ -1,16 +1,28 @@
-// Módulo A · Dueño: Integrante 1. Pantalla de calibración de ~20 s a pantalla completa.
+// Módulo A · Dueño: Integrante 1. Pantalla de calibración a pantalla completa.
+// Todo se guía con la vista (texto gigante, 3-2-1 y colores). El pitido es un extra.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { EyeFeatures, Thresholds } from "../modules/eye-tracking/gesture-detector.ts";
+import type { Thresholds } from "../modules/eye-tracking/gesture-detector.ts";
 import type { MediaPipeGestureSource } from "../modules/eye-tracking/mediapipe-source.ts";
 import {
-  CALIBRATION_STEPS,
-  computeThresholds,
+  BROW_TRIAL_STEPS,
+  GESTURE_LABEL,
+  buildSteps,
   createSampler,
+  emptySamples,
+  finishCalibration,
+  loadUpSource,
+  mergeSamples,
   saveThresholds,
+  saveUpSource,
   stepAt,
-  validateSamples,
-  type CalibrationCheck,
+  stepsForRetry,
+  type CalibFeatures,
+  type CalibrationResult,
+  type CalibrationSamples,
+  type CalibrationStep,
+  type GestureKey,
   type StepState,
+  type UpSource,
 } from "../modules/eye-tracking/calibration.ts";
 import { CalibrationFeatureBars } from "./CalibrationFeatureBars.tsx";
 
@@ -24,66 +36,131 @@ interface Props {
   onCancel?: () => void;
 }
 
-type Result = { thresholds: Thresholds; check: CalibrationCheck };
+// ---------- Pitido (extra) ----------
+// El navegador solo deja sonar audio creado durante un gesto: se crea al apretar C (la tecla que abre la calibración).
+let audio: AudioContext | null = null;
 
-/** Pitido corto con Web Audio (sin dependencias). */
-function beep(kind: "close" | "open"): void {
+export function unlockCalibrationAudio(): void {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = kind === "close" ? 440 : 880;
-    gain.gain.value = 0.2;
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.18);
-    osc.onended = () => void ctx.close();
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") void audio.resume();
   } catch {
-    /* sin audio: queda solo el texto */
+    /* sin audio: queda lo visual */
   }
 }
 
-const TARGET_POS: Record<string, CSSProperties> = {
-  center: { left: "50%", top: "55%" },
-  left: { left: "6%", top: "55%" },
-  right: { left: "94%", top: "55%" },
-  up: { left: "50%", top: "8%" },
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "c" || e.key === "C") unlockCalibrationAudio();
+    },
+    { capture: true },
+  );
+}
+
+function beep(freq: number, ms: number): void {
+  if (!audio || audio.state !== "running") return;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.frequency.value = freq;
+  gain.gain.value = 0.5;
+  osc.connect(gain).connect(audio.destination);
+  osc.start();
+  osc.stop(audio.currentTime + ms / 1000);
+}
+
+// ---------- Pantalla ----------
+
+interface Run {
+  steps: CalibrationStep[];
+  base: CalibrationSamples;
+  upSource: UpSource;
+  /** Prueba de cejas: si falla, no se pisa lo anterior. */
+  browTrial: boolean;
+}
+
+interface Shown {
+  res: CalibrationResult;
+  samples: CalibrationSamples;
+  upSource: UpSource;
+  notice?: string;
+}
+
+const TARGET_POS: Record<CalibrationStep["target"], CSSProperties> = {
+  center: { left: "50%", top: "62%" },
+  left: { left: "7%", top: "62%" },
+  right: { left: "93%", top: "62%" },
+  up: { left: "50%", top: "9%" },
+};
+
+const SQUARE_COLOR: Record<StepState["phase"], string> = {
+  countdown: "#3a4466",
+  active: "#ffb020",
+  done: "#2ecc71",
 };
 
 export function CalibrationScreen({ source, onDone, onCancel }: Props) {
-  const [run, setRun] = useState(0); // cambia para repetir
-  const [state, setState] = useState<StepState>(() => stepAt(0));
+  const [run, setRun] = useState<Run | null>(() => {
+    const up = loadUpSource();
+    return { steps: buildSteps(up), base: emptySamples(), upSource: up, browTrial: false };
+  });
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [state, setState] = useState<StepState | null>(null);
   const [faceOk, setFaceOk] = useState(true);
-  const [result, setResult] = useState<Result | null>(null);
-  const latest = useRef<EyeFeatures | null>(null);
+  const [hasBrow, setHasBrow] = useState(false);
+  const latest = useRef<CalibFeatures | null>(null);
+  const prevShown = useRef<Shown | null>(null);
+
+  // Señal de cejas disponible (la manda la fuente si expone browInnerUp).
+  useEffect(
+    () =>
+      source.onFeatures((f) => {
+        latest.current = f;
+        if (typeof (f as CalibFeatures).brow === "number") setHasBrow(true);
+      }),
+    [source],
+  );
 
   useEffect(() => {
-    setResult(null);
-    const sampler = createSampler();
+    if (!run) return;
+    setShown(null);
+    const sampler = createSampler(run.steps);
     const t0 = performance.now();
-    let lastIndex = -1;
+    let last = "";
     let raf = 0;
 
     const unsubscribe = source.onFeatures((f) => {
-      latest.current = f;
-      sampler.add(f, performance.now() - t0);
+      sampler.add(f as CalibFeatures, performance.now() - t0);
     });
 
     const tick = (): void => {
-      const st = stepAt(performance.now() - t0);
-      if (st.index !== lastIndex && !st.done) {
-        lastIndex = st.index;
-        if (st.step.beep) beep(st.step.beep);
+      const st = stepAt(performance.now() - t0, run.steps);
+      const mark = `${st.index}:${st.phase}`;
+      if (mark !== last && !st.finished) {
+        last = mark;
+        if (st.phase === "active") beep(660, 200);
+        if (st.phase === "done" && st.step.bucket === "blink") beep(990, 350); // "abrí"
       }
       setState(st);
       setFaceOk(latest.current?.facePresent ?? false);
-      if (st.done) {
-        const samples = sampler.samples();
-        const check = validateSamples(samples);
-        const thresholds = computeThresholds(samples);
-        if (check.ok) saveThresholds(thresholds);
-        setResult({ thresholds, check });
+      if (st.finished) {
+        const samples = mergeSamples(run.base, sampler.samples());
+        const res = finishCalibration(samples, run.upSource);
+        const prev = prevShown.current;
+        if (run.browTrial && res.retry.includes("up") && prev) {
+          // Las cejas tampoco alcanzaron: se queda lo anterior.
+          setShown({ ...prev, notice: "Subir las cejas tampoco se distinguió. Queda arriba con el valor de fábrica." });
+        } else {
+          if (res.ok) {
+            saveThresholds(res.thresholds);
+            saveUpSource(run.upSource);
+          }
+          const next = { res, samples, upSource: run.upSource };
+          prevShown.current = next;
+          setShown(next);
+        }
+        setRun(null);
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -96,74 +173,160 @@ export function CalibrationScreen({ source, onDone, onCancel }: Props) {
     };
   }, [source, run]);
 
+  const startAll = (): void => {
+    const up = shown?.upSource ?? loadUpSource();
+    setRun({ steps: buildSteps(up), base: emptySamples(), upSource: up, browTrial: false });
+  };
+  const retryOne = (g: GestureKey): void => {
+    if (!shown) return;
+    setRun({ steps: stepsForRetry(g, shown.upSource), base: shown.samples, upSource: shown.upSource, browTrial: false });
+  };
+  const tryBrow = (): void => {
+    if (!shown) return;
+    setRun({ steps: [...BROW_TRIAL_STEPS], base: shown.samples, upSource: "brow", browTrial: true });
+  };
+
   return (
-    <div style={styles.overlay} role="dialog" aria-label="Calibración de la mirada">
-      {result ? (
-        <div style={styles.result}>
-          <h1 style={styles.title}>{result.check.ok ? "Calibración lista" : "No salió bien"}</h1>
-          {result.check.ok && (
-            <table style={styles.table}>
-              <tbody>
-                {(Object.keys(result.thresholds) as (keyof Thresholds)[]).map((k) => (
-                  <tr key={k}>
-                    <td style={styles.cell}>{k}</td>
-                    <td style={{ ...styles.cell, textAlign: "right" }}>{result.thresholds[k].toFixed(3)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {result.check.ok && (
-            <>
-              <p style={styles.hint}>Probá: las barras se ponen verdes al pasar el umbral nuevo</p>
-              <CalibrationFeatureBars source={source} thresholds={result.thresholds} style={styles.barsResult} />
-            </>
-          )}
-          {[...result.check.errors, ...result.check.warnings].map((m) => (
-            <p key={m} style={styles.note}>
-              {m}
-            </p>
-          ))}
-          <div style={styles.buttons}>
-            <button style={styles.button} onClick={() => setRun((r) => r + 1)}>
-              Repetir
-            </button>
-            {result.check.ok ? (
-              <button style={{ ...styles.button, ...styles.primary }} onClick={() => onDone(result.thresholds)} autoFocus>
-                Listo
-              </button>
-            ) : (
-              onCancel && (
-                <button style={styles.button} onClick={onCancel}>
-                  Salir sin guardar
-                </button>
-              )
-            )}
-          </div>
-        </div>
+    <div style={styles.overlay} role="dialog" aria-label="Calibración de la mirada" onPointerDown={unlockCalibrationAudio}>
+      {shown ? (
+        <Result
+          shown={shown}
+          source={source}
+          hasBrow={hasBrow}
+          onRetryAll={startAll}
+          onRetryOne={retryOne}
+          onTryBrow={tryBrow}
+          onDone={() => onDone(shown.res.thresholds)}
+          onCancel={onCancel}
+        />
       ) : (
+        state && <Running state={state} total={run?.steps.length ?? 0} faceOk={faceOk} source={source} onCancel={onCancel} />
+      )}
+    </div>
+  );
+}
+
+function Running({ state, total, faceOk, source, onCancel }: { state: StepState; total: number; faceOk: boolean; source: FeatureFeed; onCancel?: () => void }) {
+  const { step, phase } = state;
+  const isBlink = step.bucket === "blink";
+  const text = phase === "done" ? (isBlink ? "ABRÍ LOS OJOS" : "¡BIEN!") : step.text;
+  return (
+    <>
+      <p style={styles.counter}>
+        Paso {state.index + 1} de {total}
+      </p>
+      {onCancel && (
+        <button style={{ ...styles.button, ...styles.secondary, ...styles.cancel }} onClick={onCancel}>
+          Cancelar
+        </button>
+      )}
+      <h1 style={{ ...styles.instruction, top: step.target === "up" ? "20%" : "12%", color: phase === "done" ? "#2ecc71" : "#ffffff" }}>{text}</h1>
+      {phase === "countdown" && (
         <>
-          <p style={styles.counter}>
-            Paso {state.index + 1} de {CALIBRATION_STEPS.length}
-          </p>
-          <h1 style={styles.instruction}>{state.step.text}</h1>
-          {!faceOk && <p style={styles.warn}>No te veo la cara</p>}
-          {state.step.target !== "none" && (
-            <div style={{ ...styles.target, ...TARGET_POS[state.step.target] }}>
-              <div style={{ ...styles.ring, transform: `scale(${1 - state.stepProgress * 0.6})` }} />
-            </div>
-          )}
-          <CalibrationFeatureBars source={source} style={styles.barsLive} />
-          <div style={styles.bar}>
-            <div style={{ ...styles.barFill, width: `${state.totalProgress * 100}%` }} />
-          </div>
-          {onCancel && (
-            <button style={styles.cancel} onClick={onCancel}>
-              Cancelar
-            </button>
-          )}
+          <p style={{ ...styles.number, top: step.target === "up" ? "34%" : "26%" }}>{state.countdown}</p>
+          {step.hint && <p style={{ ...styles.hint, top: step.target === "up" ? "52%" : "44%" }}>{step.hint}</p>}
         </>
       )}
+      {!faceOk && <p style={styles.warn}>No te veo la cara</p>}
+      <div
+        style={{
+          ...styles.square,
+          ...TARGET_POS[step.target],
+          background: SQUARE_COLOR[phase],
+          boxShadow: `0 0 50px ${SQUARE_COLOR[phase]}`,
+        }}
+      >
+        {phase === "active" && <div style={{ ...styles.squareFill, height: `${(1 - state.phaseProgress) * 100}%` }} />}
+      </div>
+      <CalibrationFeatureBars source={source} style={styles.barsLive} />
+      <div style={styles.bar}>
+        <div style={{ ...styles.barFill, width: `${state.totalProgress * 100}%` }} />
+      </div>
+    </>
+  );
+}
+
+interface ResultProps {
+  shown: Shown;
+  source: FeatureFeed;
+  hasBrow: boolean;
+  onRetryAll: () => void;
+  onRetryOne: (g: GestureKey) => void;
+  onTryBrow: () => void;
+  onDone: () => void;
+  onCancel?: () => void;
+}
+
+function Result({ shown, source, hasBrow, onRetryAll, onRetryOne, onTryBrow, onDone, onCancel }: ResultProps) {
+  const { res } = shown;
+  const keys: GestureKey[] = ["left", "right", "up", "blink"];
+  return (
+    <div style={styles.result}>
+      <h1 style={styles.title}>{!res.ok ? "No salió bien" : res.retry.length ? "Casi lista" : "Calibración lista"}</h1>
+      {res.errors.map((m) => (
+        <p key={m} style={styles.error}>
+          {m}
+        </p>
+      ))}
+      {res.ok && (
+        <table style={styles.table}>
+          <tbody>
+            {keys.map((k) => {
+              const bad = res.retry.includes(k);
+              const label = k === "up" && shown.upSource === "brow" ? "arriba (cejas)" : GESTURE_LABEL[k];
+              return (
+                <tr key={k}>
+                  <td style={styles.cell}>{label}</td>
+                  <td style={{ ...styles.cell, textAlign: "right" }}>{res.thresholds[k].toFixed(3)}</td>
+                  <td style={styles.cell}>
+                    {bad ? (
+                      <span style={styles.retryCell}>
+                        <span style={styles.bad}>Repetí ese paso (uso el de fábrica)</span>
+                        <button style={{ ...styles.button, ...styles.secondary, ...styles.small }} onClick={() => onRetryOne(k)}>
+                          Repetir {GESTURE_LABEL[k]}
+                        </button>
+                      </span>
+                    ) : (
+                      <span style={styles.good}>OK</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {shown.notice && <p style={styles.error}>{shown.notice}</p>}
+      {res.ok && res.offerBrow && (
+        <div style={styles.browBox}>
+          <p style={styles.hintStatic}>Mirar arriba se mueve poco. ¿Probamos con subir las cejas como "arriba"?</p>
+          <button style={{ ...styles.button, ...styles.secondary, ...(hasBrow ? {} : styles.disabled) }} onClick={onTryBrow} disabled={!hasBrow}>
+            Calibrar subir las cejas
+          </button>
+          {!hasBrow && <p style={styles.error}>La cámara todavía no manda la señal de cejas (browInnerUp en mediapipe-source.ts).</p>}
+        </div>
+      )}
+      {res.ok && (
+        <>
+          <p style={styles.hintStatic}>Probá: las barras se ponen verdes al pasar el umbral</p>
+          <CalibrationFeatureBars source={source} thresholds={res.thresholds} style={styles.barsResult} />
+        </>
+      )}
+      <div style={styles.buttons}>
+        <button style={{ ...styles.button, ...styles.secondary }} onClick={onRetryAll}>
+          Repetir todo
+        </button>
+        {onCancel && (
+          <button style={{ ...styles.button, ...styles.secondary }} onClick={onCancel}>
+            {res.ok ? "Cancelar" : "Salir sin guardar"}
+          </button>
+        )}
+        {res.ok && (
+          <button style={{ ...styles.button, ...styles.primary }} onClick={onDone} autoFocus>
+            Listo
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -174,43 +337,54 @@ const styles: Record<string, CSSProperties> = {
     inset: 0,
     zIndex: 1000,
     background: "#0b1020",
-    color: "#f5f7ff",
+    color: "#ffffff",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
     fontFamily: "system-ui, sans-serif",
+    overflow: "auto",
   },
-  counter: { position: "absolute", top: "3vh", left: "3vw", fontSize: "2.2vw", opacity: 0.7, margin: 0 },
-  instruction: { fontSize: "6vw", fontWeight: 800, textAlign: "center", margin: "0 5vw", position: "absolute", top: "22%" },
-  warn: { position: "absolute", top: "38%", fontSize: "3vw", color: "#ffb84d", margin: 0 },
-  target: {
+  counter: { position: "absolute", top: "3vh", left: "3vw", fontSize: "2.2vw", opacity: 0.8, margin: 0 },
+  instruction: { position: "absolute", left: 0, right: 0, margin: 0, fontSize: "6.5vw", fontWeight: 900, textAlign: "center", letterSpacing: "0.02em" },
+  number: { position: "absolute", margin: 0, fontSize: "11vw", fontWeight: 900, lineHeight: 1, color: "#ffb020" },
+  hint: { position: "absolute", margin: "0 8vw", fontSize: "2.6vw", textAlign: "center", opacity: 0.9 },
+  warn: { position: "absolute", top: "50%", margin: 0, fontSize: "3vw", color: "#ffb020", fontWeight: 800 },
+  square: {
     position: "absolute",
-    width: "5vw",
-    height: "5vw",
-    marginLeft: "-2.5vw",
-    marginTop: "-2.5vw",
-    borderRadius: "50%",
-    background: "#4dd4ff",
-    boxShadow: "0 0 40px #4dd4ff",
+    width: "8vw",
+    height: "8vw",
+    marginLeft: "-4vw",
+    marginTop: "-4vw",
+    borderRadius: 12,
+    border: "0.4vw solid #ffffff",
+    boxSizing: "border-box",
+    overflow: "hidden",
     display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    transition: "left 0.3s, top 0.3s",
+    alignItems: "flex-end",
+    transition: "background 0.15s",
   },
-  ring: { width: "100%", height: "100%", borderRadius: "50%", border: "0.4vw solid #fff", boxSizing: "border-box" },
-  bar: { position: "absolute", bottom: "4vh", left: "10vw", right: "10vw", height: "1.2vh", background: "#ffffff22", borderRadius: 8 },
+  squareFill: { width: "100%", background: "#ffffff55" },
+  bar: { position: "absolute", bottom: "4vh", left: "10vw", right: "10vw", height: "1.2vh", background: "#ffffff33", borderRadius: 8 },
   barFill: { height: "100%", background: "#4dd4ff", borderRadius: 8 },
-  cancel: { position: "absolute", top: "3vh", right: "3vw", fontSize: "1.6vw", padding: "0.6vw 1.4vw", borderRadius: 10, border: "none", cursor: "pointer" },
-  result: { display: "flex", flexDirection: "column", alignItems: "center", gap: "2vh", maxWidth: "80vw" },
-  title: { fontSize: "5vw", margin: 0 },
-  table: { fontSize: "2.6vw", fontVariantNumeric: "tabular-nums", borderCollapse: "collapse" },
-  cell: { padding: "0.4vh 2vw" },
-  hint: { fontSize: "1.8vw", opacity: 0.7, margin: 0 },
-  barsResult: { width: "60vw", fontSize: "1.6vw" },
-  barsLive: { position: "absolute", bottom: "9vh", width: "44vw", fontSize: "1.3vw", opacity: 0.85 },
-  note: { fontSize: "2vw", color: "#ffb84d", margin: 0, textAlign: "center" },
-  buttons: { display: "flex", gap: "2vw", marginTop: "2vh" },
-  button: { fontSize: "2.6vw", padding: "1.2vh 3vw", borderRadius: 14, border: "none", cursor: "pointer" },
-  primary: { background: "#4dd4ff", color: "#0b1020", fontWeight: 800 },
+  barsLive: { position: "absolute", bottom: "8vh", width: "44vw", fontSize: "1.2vw", opacity: 0.85 },
+  result: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1.6vh", maxWidth: "88vw", padding: "4vh 0" },
+  title: { fontSize: "4.5vw", margin: 0 },
+  table: { fontSize: "2.2vw", fontVariantNumeric: "tabular-nums", borderCollapse: "collapse" },
+  cell: { padding: "0.6vh 1.5vw" },
+  retryCell: { display: "inline-flex", alignItems: "center", gap: "1vw" },
+  good: { color: "#2ecc71", fontWeight: 800 },
+  bad: { color: "#ffb020", fontWeight: 700, fontSize: "1.7vw" },
+  error: { fontSize: "1.9vw", color: "#ffb020", margin: 0, textAlign: "center" },
+  hintStatic: { fontSize: "1.8vw", margin: 0, opacity: 0.85, textAlign: "center" },
+  browBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "1vh", padding: "1.5vh 2vw", border: "2px solid #9fb3e8", borderRadius: 14 },
+  barsResult: { width: "60vw", fontSize: "1.5vw" },
+  buttons: { display: "flex", gap: "2vw", marginTop: "1vh" },
+  // Botones con fondo propio: no heredan colores globales.
+  button: { fontSize: "2.2vw", padding: "1.1vh 2.6vw", borderRadius: 14, cursor: "pointer", fontWeight: 700, fontFamily: "inherit" },
+  secondary: { background: "#24304f", color: "#ffffff", border: "2px solid #9fb3e8" },
+  primary: { background: "#4dd4ff", color: "#0b1020", border: "2px solid #4dd4ff", fontWeight: 900 },
+  disabled: { opacity: 0.45, cursor: "not-allowed" },
+  small: { fontSize: "1.5vw", padding: "0.6vh 1.2vw" },
+  cancel: { position: "absolute", top: "3vh", right: "3vw", fontSize: "1.6vw" },
 };

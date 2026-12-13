@@ -1,9 +1,9 @@
 // Módulo A · Dueño: Integrante 1. Barras en vivo de las señales con sus umbrales, para calibrar en el lugar.
 // Se usa dentro de CalibrationScreen o sola (por ejemplo en el panel de pruebas).
 import { useEffect, useState, type CSSProperties } from "react";
-import { DEFAULT_THRESHOLDS, type EyeFeatures, type Thresholds } from "../modules/eye-tracking/gesture-detector.ts";
+import { DEFAULT_THRESHOLDS, type Thresholds } from "../modules/eye-tracking/gesture-detector.ts";
 import type { MediaPipeGestureSource } from "../modules/eye-tracking/mediapipe-source.ts";
-import { barPercent, loadThresholds } from "../modules/eye-tracking/calibration.ts";
+import { barPercent, loadThresholds, type CalibFeatures } from "../modules/eye-tracking/calibration.ts";
 
 type FeatureFeed = Pick<MediaPipeGestureSource, "onFeatures">;
 
@@ -49,7 +49,7 @@ function Bar({ label, value, min, max, marks, active }: BarProps) {
 }
 
 export function CalibrationFeatureBars({ source, thresholds, style }: Props) {
-  const [f, setF] = useState<EyeFeatures | null>(null);
+  const [f, setF] = useState<CalibFeatures | null>(null);
   const [fallback] = useState<Thresholds>(() => loadThresholds() ?? DEFAULT_THRESHOLDS);
   const t = thresholds ?? fallback;
 
@@ -63,6 +63,7 @@ export function CalibrationFeatureBars({ source, thresholds, style }: Props) {
       <Bar label="horizontal" value={h} min={-1} max={1} marks={[t.left, t.right]} active={h <= t.left || h >= t.right} />
       <Bar label="up" value={up} min={0} max={1} marks={[t.up]} active={up >= t.up} />
       <Bar label="blink" value={blink} min={0} max={1} marks={[t.blink]} active={blink >= t.blink} />
+      {typeof f?.brow === "number" && <Bar label="cejas" value={f.brow} min={0} max={1} marks={[]} active={false} />}
       {f && !f.facePresent && <p style={s.warn}>Sin cara</p>}
     </div>
   );
