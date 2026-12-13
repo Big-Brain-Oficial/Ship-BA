@@ -4,7 +4,7 @@
 //
 // Anillo de progreso (A5), en orden de preferencia:
 //   1. la fuente expone progress(now)            → se usa tal cual
-//   2. la fuente expone onProgress(listener)     → se guarda el último valor
+//   2. la fuente expone onProgress(gesture, value) → se guarda el último valor (MediaPipe hoy)
 //   3. la fuente expone onFeatures(listener)     → detector "espejo": recibe las mismas señales
 //      suavizadas que el detector real, con los mismos umbrales, y solo calcula el progreso
 //      (nunca emite gestos). Así el anillo anda hoy sin tocar eye-tracking.
@@ -19,7 +19,7 @@ type Progress = { gesture: Gesture | null; value: number };
 type FeaturesListener = Parameters<MediaPipeGestureSource["onFeatures"]>[0];
 type Primary = GestureSource & {
   progress?: (now: number) => Progress;
-  onProgress?: (listener: (p: Progress) => void) => () => void;
+  onProgress?: MediaPipeGestureSource["onProgress"];
   onFeatures?: (listener: FeaturesListener) => () => void;
   setThresholds?: (t: Thresholds) => void;
 };
@@ -118,7 +118,7 @@ export class MergedGestureSource implements GestureSource {
     const p = this.primary;
     if (typeof p.progress === "function") return;
     if (typeof p.onProgress === "function") {
-      this.progressUnsub = p.onProgress((v) => (this.lastProgress = v));
+      this.progressUnsub = p.onProgress((gesture, value) => (this.lastProgress = { gesture, value }));
     } else if (this.mirror && typeof p.onFeatures === "function") {
       const mirror = this.mirror;
       // Los eventos del espejo se descartan: los gestos reales los emite la fuente.

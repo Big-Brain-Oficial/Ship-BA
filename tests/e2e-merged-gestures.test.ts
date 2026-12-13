@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import type { EyeTrackingEvent, Gesture } from "../src/contracts/index.ts";
 import { MergedGestureSource } from "../src/modules/core/merged-gestures.ts";
 import { ScriptedGestureSource } from "../src/mocks/index.ts";
+import { MediaPipeGestureSource } from "../src/modules/eye-tracking/mediapipe-source.ts";
 import { DEFAULT_THRESHOLDS, type EyeFeatures, type Thresholds } from "../src/modules/eye-tracking/index.ts";
 
 class FailingSource extends ScriptedGestureSource {
@@ -99,12 +100,10 @@ test("anillo: con onFeatures, el detector espejo se llena mientras se sostiene l
   assert.ok(merged.progress);
   camera.frame(center);
   assert.deepEqual(merged.progress!(t), { gesture: null, value: 0 });
-  camera.frame(lookLeft); // arranca el candidato
-  t = 200;
-  camera.frame(lookLeft);
-  assert.deepEqual(merged.progress!(t), { gesture: "LEFT", value: 0.5 }); // dwell por defecto: 400 ms
-  t = 400;
-  camera.frame(lookLeft); // se confirma el gesto: hay que volver al centro
+  // Cuadros cada 50 ms: el detector descarta el candidato si hay huecos.
+  for (; t <= 300; t += 50) camera.frame(lookLeft);
+  assert.deepEqual(merged.progress!(300), { gesture: "LEFT", value: 0.5 }); // dwell por defecto: 600 ms
+  for (; t <= 600; t += 50) camera.frame(lookLeft); // se confirma el gesto: hay que volver al centro
   assert.deepEqual(merged.progress!(t), { gesture: null, value: 0 });
 });
 
@@ -115,12 +114,9 @@ test("anillo: el parpadeo largo usa su propio tiempo y el espejo no emite gestos
   const got: EyeTrackingEvent[] = [];
   merged.subscribe((e) => got.push(e));
   await merged.start();
-  camera.frame(eyesClosed);
-  t = 350;
-  camera.frame(eyesClosed);
-  assert.deepEqual(merged.progress!(t), { gesture: "BLINK_LONG", value: 0.5 }); // 700 ms por defecto
-  t = 800;
-  camera.frame(eyesClosed);
+  for (; t <= 350; t += 50) camera.frame(eyesClosed);
+  assert.deepEqual(merged.progress!(350), { gesture: "BLINK_LONG", value: 0.5 }); // 700 ms por defecto
+  for (; t <= 800; t += 50) camera.frame(eyesClosed);
   assert.equal(got.length, 0);
 });
 
@@ -139,8 +135,8 @@ test("anillo: calibrar actualiza también los umbrales del espejo", async () => 
 
 test("anillo: si la fuente expone onProgress, se usa ese y no el espejo", async () => {
   class Pushes extends Calibratable {
-    push: ((p: { gesture: Gesture | null; value: number }) => void) | null = null;
-    onProgress(l: (p: { gesture: Gesture | null; value: number }) => void): () => void {
+    push: ((gesture: Gesture | null, value: number) => void) | null = null;
+    onProgress(l: (gesture: Gesture | null, value: number) => void): () => void {
       this.push = l;
       return () => (this.push = null);
     }
@@ -148,9 +144,59 @@ test("anillo: si la fuente expone onProgress, se usa ese y no el espejo", async 
   const camera = new Pushes();
   const merged = new MergedGestureSource(camera, new ScriptedGestureSource(), { thresholds: null });
   await merged.start();
-  camera.push!({ gesture: "RIGHT", value: 0.7 });
+  camera.push!("RIGHT", 0.7);
   camera.frame(lookLeft); // el espejo no debería intervenir
   assert.deepEqual(merged.progress!(0), { gesture: "RIGHT", value: 0.7 });
   merged.stop();
   assert.equal(camera.push, null);
+});
+
+test("con la MediaPipeGestureSource real: el anillo sale de su detector y setThresholds se aplica sin recargar", async () => {
+  let onFrame: VideoFrameRequestCallback | null = null;
+  let look = 0;
+  const video = {
+    readyState: 2,
+    srcObject: null,
+    play: async () => {},
+    pause: () => {},
+    requestVideoFrameCallback: (cb: VideoFrameRequestCallback) => ((onFrame = cb), 1),
+    cancelVideoFrameCallback: () => {},
+  };
+  const camera = new MediaPipeGestureSource({ thresholds: DEFAULT_THRESHOLDS }, {
+    createVideo: () => video as unknown as HTMLVideoElement,
+    openCamera: async () => ({ getTracks: () => [] }) as unknown as MediaStream,
+    createLandmarker: async () => ({
+      detectForVideo: () => ({
+        faceLandmarks: [],
+        faceBlendshapes: [{ headIndex: 0, headName: "", categories: ["eyeLookOutLeft", "eyeLookInRight"].map((categoryName, index) => ({ categoryName, score: look, index, displayName: "" })) }],
+        facialTransformationMatrixes: [],
+      }),
+      close: () => {},
+    }),
+  });
+  const merged = new MergedGestureSource(camera, new ScriptedGestureSource());
+  const gestures: string[] = [];
+  merged.subscribe((e) => e.type === "GESTURE" && gestures.push(e.gesture));
+  await merged.start();
+  let t = 0;
+  const run = (ms: number): void => {
+    for (const end = t + ms; t < end; ) {
+      t += 40;
+      onFrame!(t, { mediaTime: t } as VideoFrameCallbackMetadata);
+    }
+  };
+
+  look = 0.25; // no llega al umbral por defecto (0.35)
+  run(1000);
+  assert.deepEqual(merged.progress!(t), { gesture: null, value: 0 });
+  assert.deepEqual(gestures, []);
+
+  merged.setThresholds!({ ...DEFAULT_THRESHOLDS, left: -0.15 }); // lo que hace App.tsx al terminar de calibrar
+  run(320);
+  const p = merged.progress!(t);
+  assert.equal(p.gesture, "LEFT");
+  assert.ok(p.value > 0.3 && p.value < 0.7, `valor ${p.value}`);
+  run(400);
+  assert.deepEqual(gestures, ["LEFT"]);
+  merged.stop();
 });
