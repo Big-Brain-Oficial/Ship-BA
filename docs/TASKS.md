@@ -66,7 +66,7 @@ Depende de: nadie. Entrega a: Integrante 4 (`IntentOption` SPEAK, voz).
 
 **Falta** (código en `main`; las mediciones de B1 y B2 son las que informó el Integrante 2)
 
-- [ ] **B1**: LLM real andando en la notebook de Tobías (`gemini-3.5-flash-lite`, 750 a 1700 ms). Falta contar 8 de 10 pedidos bajo 1,5 s ahí.
+- [ ] **B1**: LLM real andando en la notebook de Tobías (`gemini-3.5-flash-lite`, 750 a 1700 ms). Con 503 o demora entra el modelo de respaldo (`LLM_FALLBACK_MODEL`). Falta contar 8 de 10 pedidos bajo 1,5 s ahí.
 - [ ] **B2**: prompt afinado con 20 preguntas reales. Falta que Juan o el equipo revisen las respuestas.
 - [ ] **B3**: ya no se escucha a sí mismo e ignora muletillas. Falta probarlo con micrófono y ruido; en la notebook de Tobías está apagado (`VITE_TRANSCRIBER=text`, va `webspeech`).
 - [ ] **B3 · frases de 1 palabra** (decidido): aceptarlas si terminan en "?" ("¿Comiste?") e ignorar las sueltas sin signo. Hoy `speech-gate.ts` acepta todas salvo muletillas. Antes de cambiarlo, ver en Chrome si Web Speech manda el "?": si no lo manda, la regla descartaría también "¿Comiste?" hablado.
@@ -91,7 +91,7 @@ Depende de: nadie. Entrega a: Integrante 4 (`ExecutionEvent` por SSE, opciones d
 
 **Falta** (código en `main`; las pruebas en Windows son las que informó el Integrante 3 en `docs/JEV.md`)
 
-- [ ] **C1**: no hay clave de TypeSafe, todo corre con decisión **mock**. Con la clave: `npx tsx src/modules/desktop-execution/providers/jev-probe.ts 5` y anotar latencias en `docs/JEV.md`.
+- [ ] **C1**: la clave cargada en la notebook de Tobías da HTTP 401; todo corre con decisión **mock**. Con una clave válida: `npx tsx src/modules/desktop-execution/providers/jev-probe.ts 5` y anotar latencias en `docs/JEV.md`.
 - [ ] **C2**: "Poner música" ahora reproduce `data/demo-musica/` (sin Spotify ni internet) y vuelve al comunicador. Probada en el Windows 11 del Integrante 3. Falta 5 de 5 en la notebook que presenta, con `DESKTOP_DRY_RUN=false`.
 - [ ] **C3**: pausa y cancelación verificadas en modo simulado. Hay cuenta regresiva de 2 s antes de abrir y ↑ en ese tiempo no abre nada. Falta probarlo con la tarea real.
 - [ ] **C4**: verificación por ventana o proceso hecha. Falta probarla en la notebook que presenta.

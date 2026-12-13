@@ -1,16 +1,17 @@
-# Estado del equipo · auditoría · 16:13
+# Estado del equipo · ronda 7 · 16:36
 
-`main` auditado en `d05ae10` · check: 187 en verde, 1 salteado (LLM real) · simulate: bien · `src/contracts` sin cambios.
-Clon limpio: `npm install`, check, simulate y build bien. Falta arrancar `npm run dev` desde el clon (17:45).
+`main` en `17e4237` · check: 206 en verde · simulate: bien · `src/contracts` sin cambios.
 
-`main` es la única versión. No hay ramas fuera de `feat/*`, ni PRs, ni claves subidas. Solo `feat/desktop-agent` tiene commits fuera de `main` (ver "Quedó afuera").
+**Entró en esta ronda:** rediseño visual, modelo de respaldo del LLM, huecos de 150 ms en los gestos, pausa de escucha (con parpadeo apagada), pistas de música con etiqueta y tests del ejecutor sin fallas intermitentes.
+
+**Esperando decisión:** `feat/desktop-music` (`40956fe`). Cambia "Poner música" por "Música tranquila" y "Música con energía", y Jev elige la pista. Unida a `main` en una copia de prueba: 218 tests en verde. No se mergea sin el OK de Tobías porque cambia la demo.
 
 ## Plan hasta la entrega
 
 | Hora | Qué |
 | --- | --- |
-| 16:30 | Corte de claves (falta TypeSafe) |
-| 16:45 | Rediseño visual adentro |
+| 16:30 | Corte de claves: LLM anda; la clave de TypeSafe está cargada pero da 401 |
+| 16:45 | Rediseño visual adentro: **hecho 16:29** |
 | 17:00 | **Congelamiento**: solo arreglos |
 | 17:00 a 17:30 | Ensayos con `DEMO.md` y video de respaldo |
 | 17:45 | Repo verificado: clon limpio + `npm install` + `npm run dev` |
@@ -29,8 +30,10 @@ Clon limpio: `npm install`, check, simulate y build bien. Falta arrancar `npm ru
 | Ojos | Diagnóstico ocular (oculto con `?demo`) | Real | Sí, lo usó Gastón para medir |
 | Ojos | Teclado de respaldo | Real | Sin confirmar |
 | Comunicación | 4 respuestas del LLM | **Real** en la notebook de Tobías: `gemini-3.5-flash-lite`, 750 a 1700 ms | Sí, Tobías. Falta contar 8 de 10 bajo 1,5 s |
-| Comunicación | Respuestas fijas si el LLM tarda más de 3 s | Real | No |
+| Comunicación | Modelo de respaldo (`LLM_FALLBACK_MODEL=gemini-3.1-flash-lite`): entra con 503, 429 o a los 1,8 s | Real. Probado con dos 503 reales: respondió en 1,6 y 2,5 s | No |
+| Comunicación | Respuestas fijas si ningún modelo responde en 3,5 s | Real | No |
 | Comunicación | Micrófono (`VITE_TRANSCRIBER=webspeech`) | **Apagado** en la notebook de Tobías: está en `text` | No |
+| Comunicación | Pausa de escucha (tecla M; con parpadeo solo si `VITE_BLINK_PAUSE=true`) | Real, parpadeo **apagado** | No |
 | Comunicación | Voz del navegador | Real | Sin confirmar en el lugar |
 | Comunicación | Voz de Gemini o clonada | Conectada, sin activar | No |
 | Comunicación | Ayuda rápida sin internet | Real | No |
@@ -40,7 +43,7 @@ Clon limpio: `npm install`, check, simulate y build bien. Falta arrancar `npm ru
 | Escritorio | Cuenta regresiva de 2 s y cancelar con ↑ | Real | Solo por HTTP, en modo simulado |
 | Escritorio | Decisión de seguridad y orden de opciones (Jev) | **Mock** | No |
 | Core | Flujo completo, confirmar y cancelar | Real | Sin ensayo completo todavía |
-| Core | Modo proyector (`?demo`), portada, métricas y anillo | Real | No. Verificado en Chrome en tres tamaños |
+| Core | Modo proyector (`?demo`), portada, métricas, anillo y rediseño | Real | No. Verificado en Chrome en tres tamaños, con y sin `?demo` |
 
 ## Quedó afuera y por qué
 
@@ -52,20 +55,20 @@ Clon limpio: `npm install`, check, simulate y build bien. Falta arrancar `npm ru
 | Historial de ejemplo (C5), malla de ojos (A6), iris (A7), captura de pantalla (C7) | Sin empezar | No son P0 y no llegan al congelamiento |
 | Voz clonada (B7) | Código en `main` | Faltan grabación, clave y consentimiento |
 
-Todavía no están en ninguna rama: huecos de 150 ms (sesión de calibración) y rediseño visual (core, 16:45). Trabajo local de Gastón y del Integrante 2: preguntado por WhatsApp.
+Trabajo local sin subir de Gastón y del Integrante 2: preguntado, sin respuesta registrada.
 
 ## Riesgos para la demo, por gravedad
 
-1. **Gestos cortados por caídas de fps** (27 de promedio, baja a 18): en `main` el detector reinicia con huecos de más de 60 ms. Lo está arreglando calibración.
-2. **"Arriba" con las cejas sin probar con una persona.** Respaldo: tecla ↑.
-3. **Micrófono sin probar y apagado** en la notebook de Tobías. Sin él, la pregunta del jurado hay que escribirla.
-4. **Escritorio sin probar de verdad en la notebook de la demo.**
-5. **Rediseño visual a las 16:45**, con 15 minutos hasta el congelamiento.
+1. **Gestos sin medir con una persona**: 10 intentos por gesto, "arriba" con cejas y los huecos de 150 ms. Respaldo: teclado.
+2. **Micrófono apagado y sin probar** en la notebook de Tobías (`VITE_TRANSCRIBER=text`). Sin él, la pregunta del jurado hay que escribirla.
+3. **Escritorio sin probar de verdad en la notebook de la demo.**
+4. **Gemini da 503 seguido** y la clave tiene cuota por minuto. El respaldo lo cubre; si fallan los dos, salen respuestas fijas.
+5. **El guion dice que Jev verifica la seguridad** y hoy eso es mock. Corregir el guion si la clave no anda.
 6. **"Poner música" no sale primera si se ensayó en las últimas 2 h** (checklist de `DEMO.md`).
 
 ## Qué sigue en MOCK
 
 | Pieza | Por qué |
 | --- | --- |
-| Jev | Falta `TYPESAFE_API_KEY`. Corte 16:30 |
+| Jev | TypeSafe rechaza la clave (HTTP 401). Con Jev caído la acción sigue igual, por catálogo y confirmación |
 | Escritorio | `DESKTOP_DRY_RUN=true` hasta probar en la notebook de la demo |
