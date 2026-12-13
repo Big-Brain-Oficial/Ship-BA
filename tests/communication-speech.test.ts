@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { SpeechGate, isEcho } from "../src/modules/communication/speech-gate.ts";
 import { normalizeText } from "../src/modules/communication/text.ts";
 import { WebSpeechTranscriber, type RecognitionLike, type RecognitionResultEvent } from "../src/modules/communication/transcribers.ts";
-import { pickVoice } from "../src/modules/communication/synthesizers.ts";
+import { pickVoice, guessGender } from "../src/modules/communication/synthesizers.ts";
 
 function clock(start = 10_000) {
   let t = start;
@@ -168,12 +168,39 @@ test("transcriptor: sin permiso de micrófono no entra en bucle", (ctx) => {
 
 const v = (name: string, lang: string, localService = false) => ({ name, lang, localService });
 
-test("pickVoice prefiere es-AR, después Latinoamérica, después España", () => {
+test("pickVoice sin género: es-AR, después Latinoamérica, después España", () => {
   const voices = [v("Samantha", "en-US", true), v("Mónica", "es-ES", true), v("Google español de Estados Unidos", "es-US"), v("Diego", "es-AR", true)];
-  assert.equal(pickVoice(voices)?.name, "Diego");
-  assert.equal(pickVoice(voices.slice(0, 3))?.name, "Google español de Estados Unidos");
-  assert.equal(pickVoice(voices.slice(0, 2))?.name, "Mónica");
+  assert.equal(pickVoice(voices, null, null)?.name, "Diego");
+  assert.equal(pickVoice(voices.slice(0, 3), null, null)?.name, "Google español de Estados Unidos");
+  assert.equal(pickVoice(voices.slice(0, 2), null, null)?.name, "Mónica");
   assert.equal(pickVoice([v("Samantha", "en-US")]), null);
+});
+
+// Voces típicas de Chrome en Windows 11 (⚠ dependen de los paquetes de idioma instalados).
+const windows = [
+  v("Microsoft Helena - Spanish (Spain)", "es-ES", true),
+  v("Microsoft Pablo - Spanish (Spain)", "es-ES", true),
+  v("Microsoft Sabina - Spanish (Mexico)", "es-MX", true),
+  v("Microsoft Raul - Spanish (Mexico)", "es-MX", true),
+  v("Google español", "es-ES"),
+  v("Google español de Estados Unidos", "es-US"),
+];
+
+test("pickVoice en Windows: hombre por defecto, mujer si se pide", () => {
+  assert.equal(pickVoice(windows)?.name, "Microsoft Raul - Spanish (Mexico)");
+  assert.equal(pickVoice(windows, null, "female")?.name, "Microsoft Sabina - Spanish (Mexico)");
+});
+
+test("pickVoice con voces rioplatenses de Edge", () => {
+  const edge = [...windows, v("Microsoft Tomas Online (Natural) - Spanish (Argentina)", "es-AR"), v("Microsoft Elena Online (Natural) - Spanish (Argentina)", "es-AR")];
+  assert.equal(pickVoice(edge, null, "male")?.name, "Microsoft Tomas Online (Natural) - Spanish (Argentina)");
+  assert.equal(pickVoice(edge, null, "female")?.name, "Microsoft Elena Online (Natural) - Spanish (Argentina)");
+});
+
+test("guessGender deduce por el nombre y no inventa", () => {
+  assert.equal(guessGender("Microsoft Raúl - Spanish (Mexico)"), "male");
+  assert.equal(guessGender("Mónica"), "female");
+  assert.equal(guessGender("Voz misteriosa"), null);
 });
 
 test("pickVoice respeta la voz elegida a mano", () => {

@@ -8,6 +8,7 @@ export {
   installAudioUnlock,
   listSpanishVoices,
   VOICE_STORAGE_KEY,
+  VOICE_GENDER_KEY,
 } from "./synthesizers.ts";
 export { HttpIntentGenerator } from "./http-intent-generator.ts";
 export { speechGate } from "./speech-gate.ts";

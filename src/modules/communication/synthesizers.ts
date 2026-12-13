@@ -13,12 +13,38 @@ export interface VoiceLike {
 
 /** Para elegir una voz a mano en la notebook de la demo: localStorage.setItem(VOICE_STORAGE_KEY, "<nombre>"). */
 export const VOICE_STORAGE_KEY = "hco.voice";
+/** "male" | "female": localStorage.setItem(VOICE_GENDER_KEY, "female") para probar la otra. */
+export const VOICE_GENDER_KEY = "hco.voiceGender";
+
+export type VoiceGender = "male" | "female";
+/** Juan es hombre: voz masculina por defecto. */
+export const DEFAULT_VOICE_GENDER: VoiceGender = "male";
 
 /**
- * Ordena las voces en español: rioplatense primero, después latinoamericanas, después España.
- * A igualdad, prefiere voces locales (andan sin internet, clave para las urgencias).
+ * El navegador no dice el género de una voz: se deduce por el nombre.
+ * Nombres de voces en español comunes en Windows (SAPI y Edge "Natural"), macOS, Android y Google.
+ * ⚠ La lista es una heurística: lo que hay depende de la máquina. Ver hcoVoices() en la consola.
  */
-export function pickVoice<T extends VoiceLike>(voices: readonly T[], preferredName?: string | null): T | null {
+const MALE_NAMES = ["pablo", "raul", "jorge", "tomas", "alvaro", "gonzalo", "diego", "carlos", "jose", "andres", "gerardo", "juan", "alonso", "enrique", "federico", "mateo", "liam"];
+const FEMALE_NAMES = ["helena", "laura", "sabina", "elena", "paulina", "monica", "lucia", "elvira", "dalia", "ximena", "marisol", "paloma", "isabela", "conchita", "penelope", "lupe", "google"];
+
+export function guessGender(name: string): VoiceGender | null {
+  const n = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (MALE_NAMES.some((m) => new RegExp(`\\b${m}\\b`).test(n))) return "male";
+  if (FEMALE_NAMES.some((f) => new RegExp(`\\b${f}\\b`).test(n))) return "female";
+  return null;
+}
+
+/**
+ * Ordena las voces en español: primero el género pedido, después rioplatense,
+ * latinoamericanas y España. A igualdad, prefiere voces locales (andan sin internet,
+ * clave para las urgencias).
+ */
+export function pickVoice<T extends VoiceLike>(
+  voices: readonly T[],
+  preferredName?: string | null,
+  gender: VoiceGender | null = DEFAULT_VOICE_GENDER,
+): T | null {
   if (preferredName) {
     const exact = voices.find((v) => v.name === preferredName);
     if (exact) return exact;
@@ -26,11 +52,14 @@ export function pickVoice<T extends VoiceLike>(voices: readonly T[], preferredNa
   const rank = (v: VoiceLike): number => {
     const lang = v.lang.replace("_", "-").toLowerCase();
     if (!lang.startsWith("es")) return -1;
-    let score = 1;
-    if (lang === "es-ar") score = 5;
-    else if (lang === "es-419" || lang === "es-uy") score = 4;
-    else if (lang === "es-us" || lang === "es-mx" || lang.startsWith("es-")) score = lang === "es-es" ? 2 : 3;
-    return score * 10 + (v.localService ? 1 : 0);
+    let region = 1;
+    if (lang === "es-ar") region = 5;
+    else if (lang === "es-419" || lang === "es-uy") region = 4;
+    else if (lang === "es-es") region = 2;
+    else if (lang.startsWith("es-")) region = 3;
+    const g = gender ? guessGender(v.name) : null;
+    const genderScore = !gender || !g ? 0 : g === gender ? 100 : -100;
+    return 1000 + genderScore + region * 10 + (v.localService ? 1 : 0);
   };
   let best: T | null = null;
   let bestRank = -1;
@@ -45,20 +74,25 @@ export function pickVoice<T extends VoiceLike>(voices: readonly T[], preferredNa
 }
 
 /** Voces en español disponibles, para elegir en la consola: listSpanishVoices(). */
-export function listSpanishVoices(): { name: string; lang: string; local: boolean }[] {
+export function listSpanishVoices(): { name: string; lang: string; local: boolean; gender: VoiceGender | null }[] {
   if (typeof speechSynthesis === "undefined") return [];
   return speechSynthesis
     .getVoices()
     .filter((v) => v.lang.toLowerCase().startsWith("es"))
-    .map((v) => ({ name: v.name, lang: v.lang, local: v.localService }));
+    .map((v) => ({ name: v.name, lang: v.lang, local: v.localService, gender: guessGender(v.name) }));
 }
 
-function storedVoiceName(): string | null {
+function stored(key: string): string | null {
   try {
-    return typeof localStorage === "undefined" ? null : localStorage.getItem(VOICE_STORAGE_KEY);
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
   } catch {
     return null;
   }
+}
+
+function storedGender(): VoiceGender {
+  const g = stored(VOICE_GENDER_KEY);
+  return g === "female" || g === "male" ? g : DEFAULT_VOICE_GENDER;
 }
 
 /** Tope de espera por si Chrome nunca dispara onend (pasa con speechSynthesis). */
@@ -120,7 +154,7 @@ export class BrowserSpeechSynthesizer implements SpeechSynthesizer {
   }
 
   private loadVoice(): void {
-    this.voice = pickVoice(speechSynthesis.getVoices(), storedVoiceName());
+    this.voice = pickVoice(speechSynthesis.getVoices(), stored(VOICE_STORAGE_KEY), storedGender());
   }
 }
 
