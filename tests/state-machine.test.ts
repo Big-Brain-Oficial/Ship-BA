@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { Gesture, IntentOption } from "../src/contracts/index.ts";
 import { initialState, reduce, type CoreEvent, type CoreState, type Effect, type ReducerContext } from "../src/modules/core/state-machine.ts";
 import { FREQUENT, QUICK_HELP } from "../src/modules/communication/phrases.ts";
+import { isDemoMode } from "../src/components/demo-mode.ts";
 
 const ctx: ReducerContext = {
   now: () => 1000,
@@ -256,4 +257,14 @@ test("cancelar · CANCEL (clic o teclado) desde cualquier fase termina en Escuch
     const s = settle(run([{ type: "CANCEL" }], s0));
     assert.equal(s.phase, "Listening", `desde ${name}`);
   }
+});
+
+// ---------- D3: modo demo ----------
+
+test("modo demo: se activa con ?demo y se apaga con ?demo=0", () => {
+  assert.equal(isDemoMode(""), false);
+  assert.equal(isDemoMode("?demo"), true);
+  assert.equal(isDemoMode("?x=1&demo=1"), true);
+  assert.equal(isDemoMode("?demo=false"), false);
+  assert.equal(isDemoMode("?demo=0"), false);
 });
