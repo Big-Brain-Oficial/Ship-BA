@@ -642,3 +642,17 @@ test("fotos: los álbumes de demo del repo tienen fotos", async () => {
   const albums = await listAlbums(REPO_ROOT_FOR_TEST, "data/demo-fotos");
   assert.ok(albums.length >= 3 && albums.every((a) => a.photoCount > 0));
 });
+
+test("fotos (visor): si Jev duda, la selección trae 2 opciones para que la persona oriente la decisión", async () => {
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: albumsRoot() });
+  const viewer: typeof PHOTOS_ACTION = { ...PHOTOS_ACTION, op: { ...(PHOTOS_ACTION.op as { kind: "pick_folder"; root: string; question: string }), mode: "viewer" } };
+  const choose = () => Promise.resolve({ answer: "bariloche-2023", confidence: 0.5, probabilities: { "bariloche-2023": 0.5, "mar-del-plata-2024": 0.45, "cumple-de-laura": 0.05 } });
+  const { executor } = setupWith(new ScriptedProvider({ choose }), { catalog: [viewer], countdownStepMs: 0 }, adapter);
+  executor.start(photosTask("Ver las fotos del viaje"));
+  const events = collect(executor, "p1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  const sel = executor.selection("p1");
+  assert.equal(sel?.albumId, null);
+  assert.deepEqual(sel?.options?.map((o) => o.albumId), ["bariloche-2023", "mar-del-plata-2024"]);
+  assert.equal(sel?.remaining, 1);
+});

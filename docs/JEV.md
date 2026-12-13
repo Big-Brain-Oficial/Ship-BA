@@ -85,6 +85,26 @@ Decisión del Integrante 4: si el visor es una fase nueva de la máquina de esta
 
 Para la demo hacen falta fotos reales (con permiso de quien aparece) en `data/demo-fotos/` y prender `photos.enabled`.
 
+## Refinamiento progresivo: limitar lo visible, no lo que se puede pedir
+
+Si el objetivo es "Ver las fotos del viaje" y hay dos viajes parecidos, Jev no elige arbitrariamente ni se abre todo. La regla (`refinement.ts`, pura) decide así:
+
+- **Decide sola** solo si Jev está seguro (≥ `JEV_MIN_CONFIDENCE`) **y** le saca al menos 0,15 a la segunda opción.
+- Si no, **pregunta con las 2 más probables** (las que entran en pantalla) y dice cuántas quedan detrás de "otras".
+- **"Otras"** descarta lo mostrado **solo en esta sesión** (viaja en el pedido, no se guarda en el historial) y trae las 2 siguientes, renormalizando lo que queda.
+- Si Jev no responde, no decide nada: ofrece opciones en orden alfabético (`provider: "none"`).
+
+**Endpoint para la UI:** `POST /api/desktop/refine/albums` con `{ "goal": "Ver fotos", "rejected": ["bariloche-2023"] }`:
+
+```json
+{ "kind": "ask", "reason": "low_confidence", "remaining": 1, "provider": "jev",
+  "options": [{ "id": "bariloche-2023", "label": "bariloche 2023", "score": 0.33 }, { "id": "cumple-de-laura", "label": "cumple de laura", "score": 0.33 }] }
+```
+
+También puede venir `{ "kind": "decided", "id": "...", "label": "...", "confidence": 0.71 }` o `{ "kind": "none_left" }`. Lo que la persona elige entre las 2 opciones ya es su decisión explícita: la UI abre ese álbum sin volver a preguntarle a Jev. La tarea `photos` en modo visor también deja estas 2 opciones en `/selection` (`options`, `remaining`) cuando Jev duda.
+
+Probado por HTTP (proveedor mock): "Ver las fotos del cumple de Laura" → decide `cumple-de-laura`; "Ver fotos" → ofrece 2; "otras" con esas 2 descartadas → propone la que queda.
+
 ## Catálogo configurable (`data/desktop-profile.json`)
 
 Capacidades, no apps de una persona. Lo personal va en el perfil, no en el código:

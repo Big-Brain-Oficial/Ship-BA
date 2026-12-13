@@ -9,6 +9,7 @@ import { describeOperation, type DesktopAction, type DesktopOperation } from "..
 import type { DecisionProvider } from "../providers/decision-provider.ts";
 import { COMMUNICATOR_TITLE, type DesktopAdapter } from "../adapters/desktop-adapter.ts";
 import type { HistoryStore } from "./history-store.ts";
+import { refine, scoresFromDecision } from "../refinement.ts";
 
 export interface ExecutorDeps {
   catalog: readonly DesktopAction[];
@@ -69,6 +70,10 @@ export interface TaskSelection {
   /** Quién decidió: Jev real o el mock de desarrollo. */
   provider: "jev" | "mock";
   confidence: number;
+  /** Si Jev dudó: las 2 opciones más probables para que la persona oriente la decisión. */
+  options?: { albumId: string; label: string; score: number }[];
+  /** Cuántas alternativas más hay detrás de "otras". */
+  remaining?: number;
 }
 
 type StepResult = { verified: boolean; detail?: string };
@@ -348,13 +353,20 @@ export class TaskExecutor {
       decision: { provider: d.provider.kind, question: op.question, answer: humanize(decision.answer), confidence: decision.confidence },
     });
     if (!folders.includes(decision.answer)) throw new TaskFailure("NOT_ALLOWED", "Jev eligió algo que no está entre los álbumes");
-    const confident = decision.confidence >= d.minConfidence;
+    // Regla de refinamiento: decide solo si Jev está seguro y no hay empate; si no, ofrece 2 opciones.
+    const r = refine(
+      folders.map((f) => ({ id: f, label: humanize(f) })),
+      scoresFromDecision(decision, folders),
+      { minConfidence: d.minConfidence },
+    );
+    const confident = r.kind === "decided" && r.id === decision.answer;
     rec.selection = {
       kind: "album",
       albumId: confident ? decision.answer : null,
       label: confident ? humanize(decision.answer) : "todos los álbumes",
       provider: d.provider.kind,
       confidence: decision.confidence,
+      ...(r.kind === "ask" ? { options: r.options.map((o) => ({ albumId: o.id, label: o.label, score: o.score })), remaining: r.remaining } : {}),
     };
 
     const rootName = op.root.split("/").filter(Boolean).at(-1) ?? op.root;
@@ -369,7 +381,7 @@ export class TaskExecutor {
         fixedResult: { verified: true, detail: chosen ? `Álbum listo para ver: ${humanize(chosen)}` : `Álbumes listos para elegir: ${folders.length}` },
       };
     }
-    if (decision.confidence < d.minConfidence) {
+    if (!confident) {
       // No adivina un álbum: abre la carpeta con todos para que la persona vea las opciones.
       return {
         operation: "No estoy seguro de cuál: abro todos los álbumes",

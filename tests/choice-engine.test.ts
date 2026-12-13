@@ -67,3 +67,50 @@ test("contexto: si el sistema no puede mandar teclas multimedia (macOS/Linux), n
     assert.ok(!ids.some((id) => id.startsWith("media-")));
   }
 });
+
+// ---------- Refinamiento progresivo: limitar lo visible, no lo que se puede pedir ----------
+
+import { refine, scoresFromDecision } from "../src/modules/desktop-execution/refinement.ts";
+
+const ALBUMS = ["bariloche-2023", "bariloche-2019", "mar-del-plata-2024", "cumple-de-laura", "navidad"].map((id) => ({ id, label: id.replace(/-/g, " ") }));
+
+test("refinar: Jev seguro y sin empate → decide solo", () => {
+  const r = refine(ALBUMS, { "mar-del-plata-2024": 0.85, "bariloche-2023": 0.05 }, { minConfidence: 0.7 });
+  assert.equal(r.kind, "decided");
+  assert.ok(r.kind === "decided" && r.id === "mar-del-plata-2024");
+});
+
+test("refinar: dos viajes parecidos (empate) → no elige arbitrariamente, ofrece los 2", () => {
+  const r = refine(ALBUMS, { "bariloche-2023": 0.46, "bariloche-2019": 0.44, navidad: 0.1 }, { minConfidence: 0.4 });
+  assert.equal(r.kind, "ask");
+  assert.ok(r.kind === "ask" && r.reason === "ambiguous");
+  assert.deepEqual(r.kind === "ask" && r.options.map((o) => o.id), ["bariloche-2023", "bariloche-2019"]);
+  assert.equal(r.kind === "ask" && r.remaining, 3);
+});
+
+test("refinar: poca confianza → pregunta con las 2 más probables", () => {
+  const r = refine(ALBUMS, { navidad: 0.3, "cumple-de-laura": 0.25 }, { minConfidence: 0.7 });
+  assert.ok(r.kind === "ask" && r.reason === "low_confidence");
+  assert.deepEqual(r.kind === "ask" && r.options.map((o) => o.id), ["navidad", "cumple-de-laura"]);
+});
+
+test("refinar: 'otras' descarta lo mostrado en esta sesión y trae las siguientes", () => {
+  const scores = { "bariloche-2023": 0.3, "bariloche-2019": 0.28, "mar-del-plata-2024": 0.2, "cumple-de-laura": 0.12, navidad: 0.1 };
+  const r = refine(ALBUMS, scores, { minConfidence: 0.7, rejected: ["bariloche-2023", "bariloche-2019"] });
+  assert.deepEqual(r.kind === "ask" && r.options.map((o) => o.id), ["mar-del-plata-2024", "cumple-de-laura"]);
+  assert.equal(r.kind === "ask" && r.remaining, 1);
+});
+
+test("refinar: al descartar, lo que queda se renormaliza y puede alcanzar para decidir", () => {
+  const r = refine(ALBUMS.slice(0, 3), { "bariloche-2023": 0.5, "bariloche-2019": 0.45, "mar-del-plata-2024": 0.05 }, { minConfidence: 0.7, rejected: ["bariloche-2023"] });
+  assert.ok(r.kind === "decided" && r.id === "bariloche-2019");
+});
+
+test("refinar: si se descartó todo, lo dice (no inventa)", () => {
+  assert.deepEqual(refine(ALBUMS.slice(0, 1), { "bariloche-2023": 1 }, { minConfidence: 0.7, rejected: ["bariloche-2023"] }), { kind: "none_left" });
+});
+
+test("refinar: sin probabilidades de Jev, reparte el resto entre las demás opciones", () => {
+  assert.deepEqual(scoresFromDecision({ answer: "a", confidence: 0.6 }, ["a", "b", "c"]), { a: 0.6, b: 0.2, c: 0.2 });
+  assert.deepEqual(scoresFromDecision({ answer: "a", confidence: 0.6, probabilities: { a: 0.6, b: 0.4 } }, ["a", "b"]), { a: 0.6, b: 0.4 });
+});

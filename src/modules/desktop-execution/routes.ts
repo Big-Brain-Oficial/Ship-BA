@@ -9,7 +9,8 @@ import { buildCatalog } from "./catalog.ts";
 import { loadDesktopProfile } from "./profile.ts";
 import { createReadStream } from "node:fs";
 import { REPO_ROOT } from "./adapters/desktop-adapter.ts";
-import { listAlbums, listPhotos, NotFound, photoFile } from "./photo-library.ts";
+import { humanize, listAlbums, listPhotos, NotFound, photoFile } from "./photo-library.ts";
+import { refine, scoresFromDecision } from "./refinement.ts";
 import { availableActions, rankActions } from "./choice-engine.ts";
 import type { DecisionProvider } from "./providers/decision-provider.ts";
 import { JevDecisionProvider } from "./providers/jev-provider.ts";
@@ -132,6 +133,33 @@ export function createDesktopModule(env: ServerEnv) {
         const f = await photoFile(REPO_ROOT, photosRoot, params.album!, params.photo!).catch(notFound);
         res.writeHead(200, { "Content-Type": f.contentType, "Cache-Control": "private, max-age=300" });
         createReadStream(f.path).pipe(res);
+      },
+    },
+    {
+      // Refinamiento: "otras" manda los álbumes ya descartados en esta sesión y recibe los 2 siguientes.
+      method: "POST",
+      path: "/api/desktop/refine/albums",
+      handler: async (req, res) => {
+        const body = await readJson<{ goal?: string; rejected?: string[] }>(req);
+        const goal = typeof body.goal === "string" ? body.goal.slice(0, 200) : "";
+        const rejected = Array.isArray(body.rejected) ? body.rejected.filter((x): x is string => typeof x === "string") : [];
+        const albums = (await listAlbums(REPO_ROOT, photosRoot)).filter((a) => a.photoCount > 0);
+        const candidates = albums.map((a) => ({ id: a.id, label: a.label }));
+        let scores: Record<string, number> = {};
+        let decidedBy: "jev" | "mock" | "none" = provider.kind;
+        try {
+          const ids = candidates.filter((c) => !rejected.includes(c.id)).map((c) => c.id);
+          if (ids.length) {
+            const d = await provider.choose({ goal, descartados: rejected.map(humanize) }, "¿Qué álbum de fotos quiere ver la persona?", Object.fromEntries(ids.map((id) => [id, humanize(id)])));
+            scores = scoresFromDecision(d, ids);
+          }
+        } catch (err) {
+          // Sin Jev no se decide nada: se ofrecen opciones en orden alfabético para que elija la persona.
+          console.warn("[refine] Jev no respondió:", (err as Error).message);
+          decidedBy = "none";
+        }
+        const r = refine(candidates, scores, { rejected, minConfidence: decidedBy === "none" ? 2 : e.minConfidence });
+        sendJson(res, 200, { ...r, provider: decidedBy });
       },
     },
     {
