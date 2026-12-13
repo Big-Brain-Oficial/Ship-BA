@@ -45,6 +45,10 @@ export function App({ runtime }: { runtime: Runtime }) {
   // En modo demo (?demo) el panel arranca oculto; H sigue andando como salida de emergencia del equipo.
   const [harness, setHarness] = useState(config.showHarness && !DEMO);
 
+  // Escucha en pausa (parpadeo largo en Escuchando, o la tecla de respaldo del módulo B).
+  const [paused, setPaused] = useState(() => runtime.listening?.isMuted() ?? false);
+  useEffect(() => runtime.listening?.onMuteChange(setPaused), [runtime]);
+
   const [calibrating, setCalibrating] = useState(false);
   const calibratable = "onFeatures" in runtime.gestures ? (runtime.gestures as unknown as CalibratableSource) : null;
 
@@ -99,17 +103,30 @@ export function App({ runtime }: { runtime: Runtime }) {
       )}
       <main className="stage">
         <header className="topbar">
-          <span className={`pill pill-${s.phase}`}>{PHASE_LABEL[s.phase]}</span>
+          {s.phase === "Listening" && paused ? (
+            <span className="pill pill-paused">Escucha en pausa</span>
+          ) : (
+            <span className={`pill pill-${s.phase}`}>{PHASE_LABEL[s.phase]}</span>
+          )}
+          {s.phase !== "Listening" && paused && <span className="pill pill-paused">Escucha en pausa</span>}
           {s.faceLost && <span className="pill pill-warn">No te veo</span>}
           <CameraPreview gestures={runtime.gestures} />
         </header>
 
         {s.phase === "Listening" && (
           <section className="home">
-            <div className="listening">
-              <div className="pulse" />
-              <p className="partial">{s.partialTranscript || "Escuchando la conversación…"}</p>
-            </div>
+            {paused ? (
+              <div className="listening paused">
+                <div className="pulse" />
+                <p className="partial">No estoy escuchando</p>
+                <p className="resume-hint">Parpadeo largo para volver a escuchar</p>
+              </div>
+            ) : (
+              <div className="listening">
+                <div className="pulse" />
+                <p className="partial">{s.partialTranscript || "Escuchando la conversación…"}</p>
+              </div>
+            )}
             <div className="hint hint-up">↑ Ayuda rápida{ringOn("up")}</div>
             <div className="hint hint-left">← Hacer algo en la compu{ringOn("left")}</div>
             <div className="hint hint-right">Frases rápidas →{ringOn("right")}</div>

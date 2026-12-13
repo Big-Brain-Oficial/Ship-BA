@@ -37,6 +37,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pulse { width: 96px; height: 96px; border-radius: 50%; background: var(--accent); opacity: 0.85; animation: pulse 1.8s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { transform: scale(0.85); opacity: 0.5; } 50% { transform: scale(1); opacity: 0.95; } }
 .partial { font-size: 34px; max-width: 18ch; color: var(--muted); margin: 0; }
+/* Escucha en pausa: círculo quieto y gris, aviso en amarillo. */
+.pill-paused { border-color: var(--warn); color: var(--warn); }
+.listening.paused .pulse { animation: none; background: var(--muted); opacity: 0.35; transform: scale(0.85); }
+.listening.paused .partial { color: var(--warn); font-weight: 600; }
+.resume-hint { font-size: 24px; color: var(--muted); margin: 0; }
 .hint { position: absolute; font-size: 24px; color: var(--muted); padding: 14px 20px; border: 1px dashed var(--line); border-radius: 16px; }
 .hint-up { top: 8px; left: 50%; transform: translateX(-50%); color: var(--warn); border-color: var(--warn); }
 .hint-left { left: 0; top: 50%; transform: translateY(-50%); }
@@ -123,6 +128,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .app.demo .camera-slot details, .app.demo .topbar > span:not(.pill) { display: none; }
 .app.demo .pulse { width: 140px; height: 140px; }
 .app.demo .partial { font-size: 52px; color: var(--text); }
+.app.demo .listening.paused .partial { color: var(--warn); }
+.app.demo .resume-hint { font-size: 36px; }
 .app.demo .hint { font-size: 36px; padding: 18px 26px; border-width: 3px; border-style: solid; }
 .app.demo .question { font-size: 58px; }
 .app.demo .question small { font-size: 28px; }
