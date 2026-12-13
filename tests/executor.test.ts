@@ -64,18 +64,18 @@ test("fuera del catálogo: NOT_ALLOWED, sin consultar al proveedor ni abrir otra
 
 test("cuenta regresiva: avisa 2 y 1 antes de abrir", async () => {
   const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 20 });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const openedAt: [string, number][] = [];
   executor.subscribe("t1", (e) => e.status === "RUNNING" && openedAt.push([e.message, adapter.opened.length]));
   await waitFor(() => executor.status("t1") === "SUCCEEDED");
-  assert.deepEqual(openedAt.slice(0, 3), [["Abriendo en 2…", 0], ["Abriendo en 1…", 0], ["Abrir https://open.spotify.com", 0]]);
+  assert.deepEqual(openedAt.slice(0, 3), [["Abriendo en 2…", 0], ["Abriendo en 1…", 0], ["Abrir https://www.youtube.com", 0]]);
   assert.equal(adapter.opened.length, 1);
 });
 
 for (const n of [2, 1]) {
   test(`cancelar durante la cuenta ("Abriendo en ${n}…") no abre nada`, async () => {
     const { executor, adapter, history } = setupWith(new ScriptedProvider(), { countdownStepMs: 30 });
-    executor.start(task("music"));
+    executor.start(task("youtube"));
     const events = collect(executor, "t1");
     await waitFor(() => events.at(-1)?.message === `Abriendo en ${n}…`);
     assert.ok(executor.cancel("t1"));
@@ -87,7 +87,7 @@ for (const n of [2, 1]) {
 
 test("pausar durante la cuenta: no abre hasta reanudar", async () => {
   const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 20 });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.message === "Abriendo en 1…");
   assert.ok(executor.pause("t1"));
@@ -109,7 +109,7 @@ test("el filtro de seguridad puede frenar la acción", async () => {
 
 test("módulo apagado: falla con DISABLED sin abrir nada", async () => {
   const { executor, adapter } = setup({ enabled: false });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "FAILED");
   assert.equal(events.at(-1)?.error?.code, "DISABLED");
@@ -118,7 +118,7 @@ test("módulo apagado: falla con DISABLED sin abrir nada", async () => {
 
 test("pausa y reanuda; cancelar corta entre pasos", async () => {
   const { executor, adapter } = setup({ stepDelayMs: 30 });
-  executor.start(task("music", "t2"));
+  executor.start(task("news", "t2"));
   const events = collect(executor, "t2");
   await waitFor(() => events.some((e) => e.status === "RUNNING"));
   assert.ok(executor.pause("t2"));
@@ -210,24 +210,24 @@ test("parseWindowTitles acepta lista, string suelto y vacío", () => {
   assert.deepEqual(parseWindowTitles(""), []);
 });
 
-test("URL: verifica que apareció una ventana nueva de Spotify", async () => {
+test("URL: verifica que apareció una ventana nueva de YouTube", async () => {
   const { executor } = setupWith(new ScriptedProvider());
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   const result = events.at(-1)?.result;
   assert.equal(result?.verified, true);
-  assert.match(result?.detail ?? "", /Spotify/);
+  assert.match(result?.detail ?? "", /YouTube/);
 });
 
 test("URL: si no aparece una ventana nueva, verified es false (no se inventa)", async () => {
   class AlreadyOpen extends DryRunDesktopAdapter {
     override async windowTitles(): Promise<string[]> {
-      return ["Spotify - Web Player - Google Chrome"];
+      return ["YouTube - Google Chrome"];
     }
   }
   const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 30 }, new AlreadyOpen("win32"));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(events.at(-1)?.result?.verified, false);
@@ -236,7 +236,7 @@ test("URL: si no aparece una ventana nueva, verified es false (no se inventa)", 
 test("pausa durante PLANNING: no avanza ni abre nada hasta reanudar", async () => {
   const safe = deferred<number>();
   const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => safe.promise }));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.some((e) => e.status === "PLANNING"));
   assert.ok(executor.pause("t1"));
@@ -252,7 +252,7 @@ test("pausa durante PLANNING: no avanza ni abre nada hasta reanudar", async () =
 test("cancelar mientras Jev piensa: no abre nada", async () => {
   const safe = deferred<number>();
   const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => safe.promise }));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.some((e) => e.status === "PLANNING"));
   assert.ok(executor.cancel("t1"));
@@ -263,7 +263,7 @@ test("cancelar mientras Jev piensa: no abre nada", async () => {
 
 test("Jev no responde y la acción es del catálogo: se ejecuta igual y se avisa", async () => {
   const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => Promise.reject(new Error("HTTP 503")) }));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(adapter.opened.length, 1);
@@ -273,7 +273,7 @@ test("Jev no responde y la acción es del catálogo: se ejecuta igual y se avisa
 
 test("límite de tiempo: si Jev se cuelga, TIMEOUT sin abrir nada", async () => {
   const { executor, adapter, history } = setupWith(new ScriptedProvider({ yesNo: () => new Promise<number>(() => {}) }), { maxTaskMs: 40 });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "FAILED");
   assert.equal(events.at(-1)?.error?.code, "TIMEOUT");
@@ -283,7 +283,7 @@ test("límite de tiempo: si Jev se cuelga, TIMEOUT sin abrir nada", async () => 
 
 test("las pausas no consumen el límite de tiempo (cara tapada un rato)", async () => {
   const { executor } = setupWith(new ScriptedProvider(), { maxTaskMs: 80, stepDelayMs: 10 });
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.some((e) => e.status === "RUNNING"));
   executor.pause("t1");
@@ -302,7 +302,7 @@ test("la foto de ventanas 'antes' termina antes de abrir (si no, la ventana nuev
     }
   }
   const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 100 }, new SlowSnapshot("win32"));
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(events.at(-1)?.result?.verified, true);
@@ -425,7 +425,7 @@ test("sin lectura de ventanas (macOS/Linux) la URL no espera: termina como antes
   }
   const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 5_000 }, new NoWindows("darwin"));
   const t0 = Date.now();
-  executor.start(task("music"));
+  executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.ok(Date.now() - t0 < 1_000, "no espera el timeout de verificación");
@@ -528,3 +528,49 @@ test("catálogo: las capacidades que la persona completa sola están marcadas", 
 function require_json(file: string): string {
   return readFileSync(file, "utf8");
 }
+
+// ---------- Música local de punta a punta (sin Spotify, sin clics) ----------
+
+test("música: reproduce la playlist del perfil, comprueba que suena y vuelve al comunicador", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 0 });
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.played, ["lista.m3u"]);
+  assert.deepEqual(adapter.focused, ["Hablar con los ojos"]);
+  assert.equal(events.at(-1)?.result?.verified, true);
+  assert.match(events.at(-1)?.result?.detail ?? "", /Sonando/);
+  assert.ok(events.some((e) => e.step?.operation === "Volver al comunicador"));
+});
+
+test("música: abrir el reproductor no es reproducir; si no suena, verified false", async () => {
+  class Silent extends DryRunDesktopAdapter {
+    override async mediaState() {
+      return { status: "Stopped", title: "" };
+    }
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyTimeoutMs: 30 }, new Silent("win32"));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, false);
+  assert.match(events.at(-1)?.result?.detail ?? "", /Stopped/);
+});
+
+test("música: pausar y reanudar se verifican por el cambio de estado, sin Jev", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider({ yesNo: () => Promise.reject(new Error("no")) }), { countdownStepMs: 0 });
+  adapter.simulatedMedia = { status: "Playing", title: "x" };
+  executor.start(task("media-pause", "a"));
+  const a = collect(executor, "a");
+  await waitFor(() => a.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(a.at(-1)?.result, { verified: true, detail: "En pausa" });
+  executor.start(task("media-pause", "b"));
+  const b = collect(executor, "b");
+  await waitFor(() => b.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(b.at(-1)?.result, { verified: true, detail: "Sonando de nuevo" });
+});
+
+test("música: el archivo del perfil no puede salir de su carpeta", async () => {
+  const adapter = new DryRunDesktopAdapter("win32");
+  await assert.rejects(() => adapter.playMedia("data/demo-musica", "../../.env"), /no permitido/);
+});

@@ -10,7 +10,9 @@ export type DesktopOperation =
   /** Observar las subcarpetas de `root` (relativa al repo), que Jev elija una según el objetivo y abrirla. */
   | { kind: "pick_folder"; root: string; question: string }
   /** Tecla multimedia del sistema: actúa sobre lo que esté sonando sin sacarle el foco a la app de mirada. */
-  | { kind: "media_key"; key: MediaKey };
+  | { kind: "media_key"; key: MediaKey }
+  /** Reproducir un archivo o playlist local de una carpeta del perfil con el reproductor del sistema. */
+  | { kind: "play_media"; root: string; file: string };
 
 export type MediaKey = "play_pause" | "next" | "previous" | "volume_up" | "volume_down" | "mute";
 
@@ -75,10 +77,11 @@ export function buildCatalog(profile: DesktopProfile): DesktopAction[] {
     {
       id: "music",
       label: "Poner música",
-      goal: "Abrir Spotify para escuchar música",
-      op: { kind: "open_url", url: "https://open.spotify.com" },
-      verifyWindow: "Spotify",
+      goal: "Escuchar música",
+      // Local: suena sin iniciar sesión ni clics; después se controla con la mirada.
+      op: { kind: "play_media", root: profile.music.root, file: profile.music.playlist },
       startsMedia: true,
+      completes: true,
       priority: 0.8,
     },
     // Control multimedia: se completa entero con la mirada, sin mouse ni foco.
@@ -144,5 +147,6 @@ export function describeOperation(a: DesktopAction): string {
   if (a.op.kind === "open_url") return `Abrir ${a.op.url}`;
   if (a.op.kind === "pick_folder") return "Elegir un álbum de fotos y abrirlo";
   if (a.op.kind === "media_key") return a.label;
+  if (a.op.kind === "play_media") return "Reproducir la música de la carpeta del perfil";
   return `Abrir la aplicación ${a.label.replace(/^Abrir (la )?/i, "")}`;
 }
