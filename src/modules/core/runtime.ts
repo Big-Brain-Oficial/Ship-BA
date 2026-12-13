@@ -17,6 +17,7 @@ import {
 import { HttpDesktopClient } from "../desktop-execution/index.ts";
 import { MockDesktopClient, MockIntentGenerator } from "../../mocks/index.ts";
 import { Orchestrator } from "./orchestrator.ts";
+import { MergedGestureSource } from "./merged-gestures.ts";
 
 export interface Runtime {
   orch: Orchestrator;
@@ -41,9 +42,17 @@ export async function createRuntime(): Promise<Runtime> {
     /* sin servidor local */
   }
 
-  const gestures = await createGestureSource(config.gestureSource);
-  const keyboard = gestures instanceof KeyboardGestureSource ? gestures : null;
-  if (keyboard) mocks.push("gestos: teclado");
+  // Con MediaPipe, el teclado queda igual activo como respaldo oculto (plan B de DEMO.md).
+  const primary = await createGestureSource(config.gestureSource);
+  let gestures: GestureSource = primary;
+  let keyboard: KeyboardGestureSource | null;
+  if (primary instanceof KeyboardGestureSource) {
+    keyboard = primary;
+    mocks.push("gestos: teclado");
+  } else {
+    keyboard = new KeyboardGestureSource();
+    gestures = new MergedGestureSource(primary, keyboard);
+  }
 
   let transcriber: Transcriber;
   let textInput: TextTranscriber | null = null;
@@ -85,5 +94,6 @@ export async function createRuntime(): Promise<Runtime> {
     maxTurns: config.maxTurns,
   });
   await orch.start();
+  if (gestures instanceof MergedGestureSource && gestures.primaryError) mocks.push(`gestos: teclado (cámara falló: ${gestures.primaryError.message})`);
   return { orch, gestures, keyboard, textInput, desktop, health, mocks };
 }

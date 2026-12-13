@@ -4,6 +4,7 @@ import type { Gesture, IntentOption } from "../src/contracts/index.ts";
 import { initialState, reduce, type CoreEvent, type CoreState, type Effect, type ReducerContext } from "../src/modules/core/state-machine.ts";
 import { FREQUENT, QUICK_HELP } from "../src/modules/communication/phrases.ts";
 import { isDemoMode } from "../src/components/demo-mode.ts";
+import { parseProgressOverride, ringTarget, sameProgress } from "../src/components/gesture-progress.ts";
 
 const ctx: ReducerContext = {
   now: () => 1000,
@@ -267,4 +268,23 @@ test("modo demo: se activa con ?demo y se apaga con ?demo=0", () => {
   assert.equal(isDemoMode("?x=1&demo=1"), true);
   assert.equal(isDemoMode("?demo=false"), false);
   assert.equal(isDemoMode("?demo=0"), false);
+});
+
+// ---------- Anillo del gesto ----------
+test("anillo: ←/→ sobre su tarjeta, ↑ sobre 'otras', parpadeo sobre la resaltada solo al confirmar", () => {
+  assert.equal(ringTarget({ gesture: "LEFT", value: 0.5 }, "Selecting", null), "left");
+  assert.equal(ringTarget({ gesture: "RIGHT", value: 0.5 }, "Confirming", "left"), "right");
+  assert.equal(ringTarget({ gesture: "UP", value: 0.5 }, "Listening", null), "up");
+  assert.equal(ringTarget({ gesture: "BLINK_LONG", value: 0.5 }, "Confirming", "right"), "right");
+  assert.equal(ringTarget({ gesture: "BLINK_LONG", value: 0.5 }, "Selecting", null), null);
+  assert.equal(ringTarget({ gesture: "LEFT", value: 0 }, "Selecting", null), null);
+  assert.equal(ringTarget({ gesture: "LEFT", value: 0.5 }, "Speaking", null), null);
+});
+
+test("anillo: ?progress=LEFT:0.6 sirve para probar sin cámara; no re-renderiza por cambios mínimos", () => {
+  assert.deepEqual(parseProgressOverride("?demo&progress=blink_long:0.8"), { gesture: "BLINK_LONG", value: 0.8 });
+  assert.equal(parseProgressOverride("?progress=NADA:1"), null);
+  assert.equal(parseProgressOverride(""), null);
+  assert.equal(sameProgress({ gesture: "UP", value: 0.5 }, { gesture: "UP", value: 0.51 }), true);
+  assert.equal(sameProgress({ gesture: "UP", value: 0.5 }, { gesture: "LEFT", value: 0.5 }), false);
 });

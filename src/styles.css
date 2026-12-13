@@ -159,3 +159,43 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .app.demo .metrics { font-size: 18px; right: 24px; bottom: 14px; }
 .app.demo .quickhelp { padding-right: 230px; }
 .app:not(.demo) .quickhelp { padding-right: 190px; }
+
+/* Anillo del gesto (A5): se llena mientras se sostiene la mirada. */
+.more { position: relative; }
+.gesture-progress { position: absolute; width: 64px; height: 64px; top: -22px; right: -22px; display: grid; place-items: center; pointer-events: none; }
+.card .gesture-progress { width: 120px; height: 120px; top: auto; bottom: 22px; right: 22px; }
+.gesture-progress svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.gesture-progress circle { fill: rgba(14, 17, 22, 0.85); stroke-width: 9; }
+.gesture-progress .track { stroke: var(--line); }
+.gesture-progress .fill { fill: none; stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 60ms linear; }
+.gesture-progress span { position: relative; font-size: 24px; font-weight: 700; color: var(--accent); }
+.card .gesture-progress span { font-size: 40px; }
+.gesture-progress.g-UP .fill { stroke: var(--warn); }
+.gesture-progress.g-UP span { color: var(--warn); }
+.gesture-progress.done { transform: scale(1.08); }
+.app.demo .gesture-progress { width: 84px; height: 84px; top: -30px; right: -30px; }
+.app.demo .card .gesture-progress { width: 150px; height: 150px; top: auto; bottom: 26px; right: 26px; }
+
+/* Ayuda rápida: siempre identificable como urgencia. */
+.qh-title { flex-basis: 100%; font-size: 13px; color: var(--warn); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; margin-bottom: -2px; }
+.app.menu-quick_help .question small { color: var(--warn); }
+.app.menu-quick_help .card { border-color: rgba(245, 184, 75, 0.45); }
+.app.menu-quick_help .card.active { border-color: var(--warn); background: rgba(245, 184, 75, 0.14); box-shadow: 0 0 0 6px rgba(245, 184, 75, 0.25); }
+.app.menu-quick_help .gesture-progress .fill { stroke: var(--warn); }
+.speaking.urgent .said { color: var(--warn); }
+.speaking.urgent .wave i { background: var(--warn); }
+.urgent-tag { margin: 0; padding: 8px 20px; border-radius: 999px; background: var(--warn); color: #241600; font-weight: 800; font-size: 20px; text-transform: uppercase; letter-spacing: 0.08em; animation: urgent-blink 1s ease-in-out infinite; }
+@keyframes urgent-blink { 50% { opacity: 0.55; } }
+
+/* En demo: la ayuda rápida se lee de lejos y la pantalla entera avisa la urgencia. */
+.app.demo .qh-title { font-size: 20px; }
+.app.demo.menu-quick_help.phase-Selecting .stage,
+.app.demo.menu-quick_help.phase-Confirming .stage,
+.app.demo.urgent-speech .stage { box-shadow: inset 0 0 0 12px var(--warn); }
+.app.demo.menu-quick_help .question small { font-size: 40px; font-weight: 800; }
+.app.demo.menu-quick_help .card .label { font-size: 72px; }
+.app.demo .urgent-tag { font-size: 34px; padding: 12px 32px; }
+.app.demo .speaking.urgent .said { font-size: 96px; }
+.app.urgent-speech .pill-Speaking { background: var(--warn); border-color: var(--warn); color: #241600; }
+.hint .gesture-progress { right: -46px; }
+.app.demo .hint .gesture-progress { right: -60px; }
