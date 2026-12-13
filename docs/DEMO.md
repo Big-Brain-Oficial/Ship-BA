@@ -23,14 +23,30 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 - [ ] Calibración hecha con Juan en la silla de la demo.
 - [ ] Micrófono apuntando al jurado; volumen de parlantes probado en el lugar.
 - [ ] Celular con datos como respaldo del wifi.
-- [ ] Panel de pruebas oculto (`H`); pantalla en el proyector.
+- [ ] Abrir `http://localhost:5173/?demo` en el proyector y poner pantalla completa (F11). Con `?demo` el panel de pruebas y el cursor no se ven.
+- [ ] Probar el respaldo de teclado una vez con la cámara andando (↑ abre la ayuda rápida).
+- [ ] Probar la ayuda rápida en el lugar: dos pitidos y la frase despacio, se tiene que oír desde el jurado.
 - [ ] Video de respaldo en 2 notebooks.
+
+## Modo demo y controles ocultos
+
+| Qué | Cómo |
+| --- | --- |
+| Modo proyector | `?demo` en la URL: textos grandes, sin panel ni cursor, métricas chicas abajo a la derecha |
+| Panel de pruebas | `H` (también en modo demo, como salida de emergencia) |
+| Respaldo de gestos | `←` `→` `↑` y `Espacio` (parpadeo largo). Anda **también con MediaPipe** prendido |
+| Simular cara perdida | `F` (pausa una tarea en curso; otra vez `F` la vuelve a encontrar) |
+| Cancelar | `↑` desde cualquier fase. En una tarea de la compu cancela en el acto, sin esperar al servidor |
+| Probar el anillo sin cámara | `?demo&progress=LEFT:0.6` (`RIGHT`, `UP`, `BLINK_LONG`) |
+
+Si la cámara no arranca (permiso, otra app usándola), la app igual levanta con el teclado y el panel lo marca como mock.
 
 ## Planes B (que nadie del público note)
 
 | Si falla | Hacer |
 | --- | --- |
-| Seguimiento ocular | Un integrante fuera de cámara usa las flechas y Espacio (respaldo de teclado) |
+| Seguimiento ocular | Un integrante fuera de cámara usa las flechas y Espacio (respaldo de teclado, activo siempre) |
+| La app queda trabada en una fase | `↑`; si no alcanza, `H` → panel y recargar la página |
 | Wifi | Hotspot del celular |
 | LLM lento | A los 3 s aparecen respuestas fijas solas |
 | Voz clonada | Cae sola a la voz del navegador |
