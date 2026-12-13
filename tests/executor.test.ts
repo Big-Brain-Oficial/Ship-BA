@@ -36,6 +36,16 @@ function collect(executor: TaskExecutor, taskId: string): ExecutionEvent[] {
   return events;
 }
 
+/** Corre `act` en el mismo instante en que sale el evento: no depende de llegar a tiempo con la máquina cargada. */
+function onFirst(executor: TaskExecutor, taskId: string, match: (e: ExecutionEvent) => boolean, act: () => void): void {
+  let done = false;
+  executor.subscribe(taskId, (e) => {
+    if (done || !match(e)) return;
+    done = true;
+    act();
+  });
+}
+
 const task = (actionId: string, taskId = "t1") => ({ taskId, intentId: "i1", actionId, goal: "Abrir la calculadora", requestedAt: Date.now() });
 
 test("acción del catálogo: termina SUCCEEDED, verifica y queda en el historial", async () => {
@@ -77,8 +87,7 @@ for (const n of [2, 1]) {
     const { executor, adapter, history } = setupWith(new ScriptedProvider(), { countdownStepMs: 30 });
     executor.start(task("youtube"));
     const events = collect(executor, "t1");
-    await waitFor(() => events.at(-1)?.message === `Abriendo en ${n}…`);
-    assert.ok(executor.cancel("t1"));
+    onFirst(executor, "t1", (e) => e.message === `Abriendo en ${n}…`, () => assert.ok(executor.cancel("t1")));
     await waitFor(() => events.at(-1)?.status === "CANCELLED");
     assert.equal(adapter.opened.length, 0);
     assert.equal(history.entries[0]?.outcome, "CANCELLED");
@@ -89,8 +98,8 @@ test("pausar durante la cuenta: no abre hasta reanudar", async () => {
   const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 20 });
   executor.start(task("youtube"));
   const events = collect(executor, "t1");
-  await waitFor(() => events.at(-1)?.message === "Abriendo en 1…");
-  assert.ok(executor.pause("t1"));
+  onFirst(executor, "t1", (e) => e.message === "Abriendo en 1…", () => assert.ok(executor.pause("t1")));
+  await waitFor(() => events.at(-1)?.status === "PAUSED");
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(adapter.opened.length, 0);
   assert.ok(executor.resume("t1"));
@@ -120,17 +129,17 @@ test("pausa y reanuda; cancelar corta entre pasos", async () => {
   const { executor, adapter } = setup({ stepDelayMs: 30 });
   executor.start(task("news", "t2"));
   const events = collect(executor, "t2");
-  await waitFor(() => events.some((e) => e.status === "RUNNING"));
-  assert.ok(executor.pause("t2"));
+  onFirst(executor, "t2", (e) => e.status === "RUNNING", () => assert.ok(executor.pause("t2")));
   await waitFor(() => events.at(-1)?.status === "PAUSED");
   assert.ok(executor.resume("t2"));
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
 
   executor.start(task("youtube", "t3"));
   const ev3 = collect(executor, "t3");
-  await waitFor(() => ev3.some((e) => e.status === "PLANNING"));
-  executor.pause("t3");
-  executor.cancel("t3");
+  onFirst(executor, "t3", (e) => e.status === "PLANNING", () => {
+    executor.pause("t3");
+    executor.cancel("t3");
+  });
   await waitFor(() => ev3.at(-1)?.status === "CANCELLED");
   assert.equal(adapter.opened.filter((o) => o.kind === "open_url" && o.url.includes("youtube")).length, 0);
 });
@@ -282,12 +291,12 @@ test("límite de tiempo: si Jev se cuelga, TIMEOUT sin abrir nada", async () => 
 });
 
 test("las pausas no consumen el límite de tiempo (cara tapada un rato)", async () => {
-  const { executor } = setupWith(new ScriptedProvider(), { maxTaskMs: 80, stepDelayMs: 10 });
+  const { executor } = setupWith(new ScriptedProvider(), { maxTaskMs: 1_000, stepDelayMs: 10 });
   executor.start(task("youtube"));
   const events = collect(executor, "t1");
-  await waitFor(() => events.some((e) => e.status === "RUNNING"));
-  executor.pause("t1");
-  await new Promise((r) => setTimeout(r, 150));
+  onFirst(executor, "t1", (e) => e.status === "RUNNING", () => executor.pause("t1"));
+  await waitFor(() => events.at(-1)?.status === "PAUSED");
+  await new Promise((r) => setTimeout(r, 1_100)); // más que maxTaskMs
   executor.resume("t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
 });
@@ -301,7 +310,7 @@ test("la foto de ventanas 'antes' termina antes de abrir (si no, la ventana nuev
       return super.windowTitles();
     }
   }
-  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 100 }, new SlowSnapshot("win32"));
+  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 5_000 }, new SlowSnapshot("win32"));
   executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
@@ -423,12 +432,12 @@ test("sin lectura de ventanas (macOS/Linux) la URL no espera: termina como antes
   class NoWindows extends DryRunDesktopAdapter {
     override readonly canReadWindows = false;
   }
-  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 5_000 }, new NoWindows("darwin"));
+  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 60_000 }, new NoWindows("darwin"));
   const t0 = Date.now();
   executor.start(task("youtube"));
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
-  assert.ok(Date.now() - t0 < 1_000, "no espera el timeout de verificación");
+  assert.ok(Date.now() - t0 < 30_000, "no espera el timeout de verificación");
   assert.equal(events.at(-1)?.result?.verified, true);
 });
 

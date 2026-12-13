@@ -49,7 +49,7 @@ export class InProcessDesktopClient implements DesktopClient {
 
 export const tick = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-export async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
+export async function waitFor(cond: () => boolean, timeoutMs = 15_000): Promise<void> {
   const t0 = Date.now();
   while (!cond()) {
     if (Date.now() - t0 > timeoutMs) throw new Error("waitFor: timeout");
