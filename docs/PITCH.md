@@ -62,7 +62,7 @@ Si deja de verse la cara, la tarea en curso se pausa sola, y un parpadeo largo l
 
 1. [ ] Enchufada, Chrome actualizado y permisos de cámara y micrófono dados.
 2. [ ] `.env` con las claves reales, `npm run dev` corriendo y `/api/health` sin mocks (o con los mocks que queden, asumidos).
-3. [ ] `VITE_GESTURE_SOURCE=mediapipe` y cámara a 25 fps o más.
+3. [ ] `VITE_TRANSCRIBER=webspeech`, `VITE_GESTURE_SOURCE=mediapipe` y cámara a 25 fps o más.
 4. [ ] Luz de frente a Juan (aro o lámpara) y ninguna ventana atrás.
 5. [ ] Calibración hecha con Juan sentado en la silla de la demo: las barras de umbrales se ponen verdes con cada gesto y no solas.
 6. [ ] `DESKTOP_DRY_RUN=false` y "Poner música" probada 2 veces en esta notebook; después, reproductor cerrado e historial apartado (ver checklist de DEMO.md).

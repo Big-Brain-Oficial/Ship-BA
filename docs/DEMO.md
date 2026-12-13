@@ -18,6 +18,7 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 
 - [ ] Notebook enchufada; Chrome actualizado; permisos de cámara y micrófono dados.
 - [ ] `.env` con claves reales; `npm run dev`; `/api/health` sin mocks (o los mocks que queden, asumidos).
+- [ ] En `.env`: `VITE_GESTURE_SOURCE=mediapipe` y `VITE_TRANSCRIBER=webspeech` (con `text` el micrófono está apagado y la pregunta hay que escribirla). Reiniciar `npm run dev` y hacer una pregunta hablada.
 - [ ] `DESKTOP_DRY_RUN=false` y "Poner música" probada 2 veces en esta notebook. No hace falta Spotify ni internet: suena `data/demo-musica/`.
 - [ ] Después del último ensayo: cerrar el reproductor y mover `data/action-history.jsonl` a otra carpeta. Si no, por 2 h el menú arranca con "Pausar o seguir" y "Poner música" no aparece primera.
 - [ ] Luz de frente a Juan (aro o lámpara); nada de ventana atrás.

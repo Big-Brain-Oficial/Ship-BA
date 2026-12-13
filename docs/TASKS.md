@@ -66,9 +66,9 @@ Depende de: nadie. Entrega a: Integrante 4 (`IntentOption` SPEAK, voz).
 
 **Falta** (código en `main`; las mediciones de B1 y B2 son las que informó el Integrante 2)
 
-- [ ] **B1**: medido con Gemini, 20 de 20 pedidos bajo 1,5 s. Falta cargar clave y modelo en el `.env` de la notebook de la demo y repetirlo ahí.
+- [ ] **B1**: LLM real andando en la notebook de Tobías (`gemini-3.5-flash-lite`, 750 a 1700 ms). Falta contar 8 de 10 pedidos bajo 1,5 s ahí.
 - [ ] **B2**: prompt afinado con 20 preguntas reales. Falta que Juan o el equipo revisen las respuestas.
-- [ ] **B3**: ya no se escucha a sí mismo e ignora muletillas. Falta probarlo con micrófono y ruido.
+- [ ] **B3**: ya no se escucha a sí mismo e ignora muletillas. Falta probarlo con micrófono y ruido; en la notebook de Tobías está apagado (`VITE_TRANSCRIBER=text`, va `webspeech`).
 - [ ] **B3 · frases de 1 palabra** (decidido): aceptarlas si terminan en "?" ("¿Comiste?") e ignorar las sueltas sin signo. Hoy `speech-gate.ts` acepta todas salvo muletillas. Antes de cambiarlo, ver en Chrome si Web Speech manda el "?": si no lo manda, la regla descartaría también "¿Comiste?" hablado.
 - [ ] **B4**: elegir la voz en la notebook de la demo y escucharla en el lugar. La de Gemini ya está conectada: `TTS_PROVIDER=gemini` y `GEMINI_API_KEY` en `.env`; falta probarla con una clave real.
 - [ ] **B5**: filtra las opciones rechazadas; falta verificar con 5 preguntas.
