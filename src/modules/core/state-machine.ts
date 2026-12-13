@@ -99,6 +99,8 @@ export interface ReducerContext {
   resetAfterMs: number;
   maxTurns: number;
   desktopEnabled: boolean;
+  /** Solo diálogo: ↑ en Escuchando dice la ayuda; ↑ al elegir pasa de página en ronda; ↑ con una marcada desmarca. */
+  soloDialog?: boolean;
 }
 
 export interface Transition {
@@ -106,10 +108,10 @@ export interface Transition {
   effects: Effect[];
 }
 
-export function initialState(): CoreState {
+export function initialState(mode: AppMode = "home"): CoreState {
   return {
     phase: "Listening",
-    mode: "home",
+    mode,
     menu: null,
     options: [],
     page: 0,
@@ -222,6 +224,12 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
 
   switch (s.phase) {
     case "Listening":
+      if (ctx.soloDialog) {
+        // Un gesto: la ayuda se dice ya, con voz local y sin red. ← / → no hacen nada acá.
+        if (g === "UP") return { state: { ...st, phase: "Speaking", confirmed: null }, effects: [{ type: "SPEAK", text: HELP_CALL_TEXT, urgent: true }] };
+        if (g === "BLINK_LONG") return { state: st, effects: [{ type: "TOGGLE_LISTENING" }] };
+        return none(st);
+      }
       if (g === "UP" && st.mode === "home") {
         // Un solo gesto alcanza para pedir ayuda: se dice ya y queda el menú para precisar.
         const t = openMenu(st, "quick_help", ctx);
@@ -248,6 +256,13 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
         if (idx >= st.options.length) return none(st);
         return none({ ...st, phase: "Confirming", highlighted: idx });
       }
+      if (g === "UP" && ctx.soloDialog) {
+        // Otras: siguiente página y, al final, de vuelta a las primeras.
+        const pages = Math.ceil(st.options.length / ctx.pageSize);
+        if (pages <= 1) return st.menu === "answers" ? others(st, ctx) : none(toListening(st));
+        const page = (st.page + 1) % pages;
+        return { state: { ...st, page, highlighted: null }, effects: prefetch(st.options, page, ctx) };
+      }
       if (g === "UP") return others(st, ctx);
       return none(st);
     }
@@ -258,6 +273,7 @@ export function reduce(s: CoreState, ev: CoreEvent, ctx: ReducerContext): Transi
         return none(idx < st.options.length ? { ...st, highlighted: idx } : st);
       }
       // Mirar una tarjeta la resalta: ↑ tiene que seguir trayendo otras, no "volver".
+      if (g === "UP" && ctx.soloDialog) return none({ ...st, phase: "Selecting", highlighted: null }); // desmarca
       if (g === "UP") return others({ ...st, phase: "Selecting", highlighted: null }, ctx);
       if (g === "BLINK_LONG" && st.highlighted !== null) {
         const option = st.options[st.highlighted];

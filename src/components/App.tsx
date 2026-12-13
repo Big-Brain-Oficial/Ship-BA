@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Runtime } from "../modules/core/runtime.ts";
 import { visibleOptions, type AppMode } from "../modules/core/index.ts";
+import { HELP_CALL_TEXT } from "../modules/core/state-machine.ts";
 import { config } from "../config/index.ts";
 import { useCoreState } from "./useCoreState.ts";
 import { OptionCards } from "./OptionCards.tsx";
@@ -82,9 +83,10 @@ export function App({ runtime }: { runtime: Runtime }) {
   const highlightedSide = s.highlighted === null ? null : s.highlighted % config.pageSize === 0 ? "left" : "right";
   const ring = ringTarget(progress, s.phase, highlightedSide);
   const ringOn = (t: "left" | "right" | "up") => (ring === t ? <GestureProgress {...progress} /> : null);
-  const urgentSpeech = s.phase === "Speaking" && Boolean(s.confirmed?.option.urgent);
+  const urgentSpeech = s.phase === "Speaking" && (s.confirmed ? Boolean(s.confirmed.option.urgent) : true);
   const pages = Math.ceil(s.options.length / config.pageSize);
-  const spoken = s.confirmed?.option.kind === "SPEAK" ? s.confirmed.option.payload.text : "";
+  // Ayuda dicha con ↑ (solo diálogo): se habla sin ConfirmedIntent de una opción.
+  const spoken = s.confirmed?.option.kind === "SPEAK" ? s.confirmed.option.payload.text : s.phase === "Speaking" ? HELP_CALL_TEXT : "";
 
   const choosing = s.phase === "Generating" || s.phase === "Selecting" || s.phase === "Confirming";
   const showExecution =
@@ -164,14 +166,22 @@ export function App({ runtime }: { runtime: Runtime }) {
         {s.phase === "Listening" && s.mode === "conversation" && (
           <section className="home">
             <div className="hint hint-left">
-              <span className="dir">←</span> Volver al inicio{ringOn("left")}
+              {!config.soloDialog && (
+                <>
+                  <span className="dir">←</span> Volver al inicio{ringOn("left")}
+                </>
+              )}
             </div>
             <div className="listening">
               <p className="partial">{paused ? "No estoy escuchando" : s.partialTranscript || "Escuchando la conversación…"}</p>
               {paused && <p className="aside">Parpadeo largo para volver a escuchar</p>}
             </div>
             <div className="hint hint-right">
-              Frases rápidas <span className="dir">→</span>{ringOn("right")}
+              {!config.soloDialog && (
+                <>
+                  Frases rápidas <span className="dir">→</span>{ringOn("right")}
+                </>
+              )}
             </div>
           </section>
         )}
@@ -185,7 +195,7 @@ export function App({ runtime }: { runtime: Runtime }) {
               </h2>
               <div className="more">
                 <span className="dir">↑</span>{" "}
-                {!lastPage || s.menu === "answers" ? "otras" : s.mode === "computer" ? "volver al inicio" : "volver a escuchar"}
+                {config.soloDialog && s.phase === "Confirming" ? "atrás" : !lastPage || s.menu === "answers" ? "otras" : s.mode === "computer" ? "volver al inicio" : "volver a escuchar"}
                 {ringOn("up")}
               </div>
             </div>

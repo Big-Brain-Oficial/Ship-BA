@@ -485,6 +485,79 @@ test("fix ↑ · conversación fluida: 3 preguntas seguidas, cada una vuelve sol
   assert.equal(s.turns.length, 6);
 });
 
+// ---------- Solo diálogo (VITE_SOLO_DIALOGO) ----------
+
+const solo: ReducerContext = { ...ctx, soloDialog: true };
+const runSolo = (events: CoreEvent[], s: CoreState = initialState("conversation")) => {
+  const effects: Effect[] = [];
+  for (const ev of events) {
+    const t = reduce(s, ev, solo);
+    s = t.state;
+    effects.push(...t.effects);
+  }
+  return { s, effects };
+};
+function soloSelecting(): CoreState {
+  const a = runSolo([{ type: "TRANSCRIPT", text: "¿Qué querés comer?", final: true }]);
+  return runSolo([{ type: "OPTIONS_READY", requestId: a.s.requestId, options: answers }], a.s).s;
+}
+
+test("solo diálogo · la app abre directo en Escuchando, sin Inicio", async () => {
+  const { Orchestrator } = await import("../src/modules/core/orchestrator.ts");
+  const o = new Orchestrator({ soloDialog: true } as unknown as ConstructorParameters<typeof Orchestrator>[0]);
+  assert.equal(o.state.phase, "Listening");
+  assert.equal(o.state.mode, "conversation");
+  // ← / → en Escuchando no llevan a ningún lado (ni Inicio ni Módulo 2).
+  for (const gesture of ["LEFT", "RIGHT"] as const) {
+    const t = runSolo([g(gesture)]);
+    assert.equal(t.s.phase, "Listening");
+    assert.deepEqual(t.effects, []);
+  }
+});
+
+test("solo diálogo · Escuchando: ↑ dice la ayuda urgente en voz alta, sin red", () => {
+  const t = runSolo([g("UP")]);
+  assert.equal(t.s.phase, "Speaking");
+  assert.deepEqual(t.effects, [{ type: "SPEAK", text: HELP_CALL_TEXT, urgent: true }]);
+});
+
+test("solo diálogo · Eligiendo sin marcar: ← / → marcan; ↑ otras y al final vuelve a las primeras", () => {
+  const s0 = soloSelecting();
+  assert.equal(runSolo([g("LEFT")], s0).s.highlighted, 0);
+  assert.equal(runSolo([g("RIGHT")], s0).s.highlighted, 1);
+  const p2 = runSolo([g("UP")], s0).s;
+  assert.equal(p2.page, 1);
+  const back = runSolo([g("UP")], p2);
+  assert.equal(back.s.page, 0);
+  assert.equal(back.s.phase, "Selecting");
+  assert.equal(back.effects.some((e) => e.type === "GENERATE"), false);
+});
+
+test("solo diálogo · con una marcada: ← / → cambian, parpadeo largo la dice, ↑ desmarca", () => {
+  const marked = runSolo([g("LEFT")], soloSelecting()).s;
+  assert.equal(marked.phase, "Confirming");
+  assert.equal(runSolo([g("RIGHT")], marked).s.highlighted, 1);
+  const up = runSolo([g("UP")], marked).s;
+  assert.equal(up.phase, "Selecting");
+  assert.equal(up.highlighted, null);
+  assert.equal(up.page, 0);
+  const said = runSolo([g("BLINK_LONG")], marked);
+  assert.equal(said.s.phase, "Speaking");
+  assert.ok(said.effects.some((e) => e.type === "SPEAK" && e.text === "Unas milanesas, pero sin puré"));
+});
+
+test("solo diálogo · después de hablar vuelve solo a Escuchando; el parpadeo en Escuchando alterna la escucha", () => {
+  const said = runSolo([g("LEFT"), g("BLINK_LONG"), { type: "SPEECH_DONE" }], soloSelecting());
+  assert.ok(said.effects.some((e) => e.type === "SCHEDULE_RESET"));
+  const back = runSolo([{ type: "RESET" }], said.s).s;
+  assert.equal(back.phase, "Listening");
+  assert.equal(back.mode, "conversation");
+  assert.deepEqual(runSolo([g("BLINK_LONG")], back).effects, [{ type: "TOGGLE_LISTENING" }]);
+  // Y la ayuda dicha con ↑ también vuelve sola.
+  const help = runSolo([g("UP"), { type: "SPEECH_DONE" }]);
+  assert.ok(help.effects.some((e) => e.type === "SCHEDULE_RESET"));
+});
+
 // ---------- D3: modo demo ----------
 
 test("modo demo: se activa con ?demo y se apaga con ?demo=0", () => {

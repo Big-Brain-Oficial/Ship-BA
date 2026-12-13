@@ -12,6 +12,8 @@ export const config = {
    * y un parpadeo de más dejaría a la app sin escuchar. Reanudar con parpadeo largo anda siempre.
    */
   blinkPause: env.VITE_BLINK_PAUSE === "true",
+  /** Demo solo de diálogo: abre en Escuchando; Inicio y Módulo 2 quedan ocultos (el código sigue). */
+  soloDialog: env.VITE_SOLO_DIALOGO !== "false",
   showHarness: (env.VITE_SHOW_HARNESS ?? "true") !== "false",
   apiBase: env.VITE_API_BASE ?? "",
   /** Opciones visibles a la vez (izquierda y derecha). */

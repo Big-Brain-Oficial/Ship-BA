@@ -4,7 +4,8 @@
 
 **Entró en esta ronda:** `fix/arriba` (↑ pide ayuda en voz alta en el inicio y siempre trae otras respuestas), prender y apagar la escucha con la mirada, "Abrir Spotify" y música con una pista suelta.
 
-**Esperando:** `feat/solo-dialogo`. Último merge 17:46.
+**Último merge:** `feat/solo-dialogo`. Abre en Escuchando; el inicio y el Módulo 2 quedan ocultos, sin borrar código (`VITE_SOLO_DIALOGO=false` los muestra).
+En la notebook de Tobías, `VITE_BLINK_PAUSE=true`: un parpadeo largo en Escuchando apaga y prende el micrófono.
 
 ## Plan hasta la entrega
 
@@ -59,11 +60,11 @@
 
 ## Riesgos para la demo, por gravedad
 
-1. **El micrófono toma cualquier charla cerca** y la pantalla se va del inicio a Conversar. Pasó en una prueba, con voces de la sala. Pausar con `M` hasta la pregunta.
+1. **El micrófono toma cualquier charla cerca** y aparecen respuestas que nadie pidió. Pasó en una prueba, con voces de la sala. Pausar con `M` hasta la pregunta.
 2. **Gestos sin medir con una persona**: 10 intentos por gesto, "arriba" con cejas y los huecos de 150 ms. Respaldo: teclado.
 3. **Micrófono sin probar con ruido** en la notebook de Tobías (ya está en `webspeech`).
 4. **Gemini da 503 seguido** y la clave tiene cuota por minuto. El respaldo lo cubre; si fallan los dos, salen respuestas fijas.
-5. **↑ en el inicio habla sin confirmar**: un "arriba" falso dice "Necesito ayuda" en voz alta. Calibrar antes.
+5. **↑ en Escuchando habla sin confirmar**: un "arriba" falso dice "Necesito ayuda" en voz alta. Calibrar antes.
 6. **Sonido de Windows en mudo**: estuvo así a las 17:25 en la notebook de Tobías.
 
 ## Qué sigue en MOCK

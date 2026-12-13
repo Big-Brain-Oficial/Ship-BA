@@ -4,7 +4,7 @@ Texto para decir en voz alta, basado en el guion de [DEMO.md](DEMO.md). Ritmo: u
 
 ## Guion hablado
 
-**0:00 – 0:15 · Problema** [Pantalla de inicio]
+**0:00 – 0:15 · Problema** [La app en Escuchando, micrófono en pausa]
 
 > Con ELA avanzada, lo único que te queda es mover los ojos.
 > Con un comunicador por mirada escribís ocho a diez palabras por minuto.
@@ -30,7 +30,7 @@ Texto para decir en voz alta, basado en el guion de [DEMO.md](DEMO.md). Ritmo: u
 > Nada se dice hasta que Juan confirma con un parpadeo largo.
 > Y la charla sigue sola, sin que nadie toque la notebook.
 
-**1:10 – 1:25 · Ayuda urgente** [↑: se abre la ayuda urgente y se oye la frase]
+**1:10 – 1:25 · Ayuda urgente** [↑ desde Escuchando: se oye "Necesito ayuda, vení por favor"]
 
 > Las urgencias están siempre a un gesto.
 > No dependen de internet ni de la IA.
@@ -45,7 +45,7 @@ Texto para decir en voz alta, basado en el guion de [DEMO.md](DEMO.md). Ritmo: u
 Existen comunicadores por mirada, pero se usan para deletrear o elegir frases fijas. Look to Speak usa frases armadas de antemano, y SpeakFaster es investigación con teclado. Acá todo se hace con los ojos, las respuestas se arman según la pregunta que te hicieron, en rioplatense, y además podés hacer cosas en la compu.
 
 **¿La IA no habla por él?**
-No. La IA solo propone. No se dice nada sin que Juan lo confirme con un parpadeo largo, y siempre puede pedir otras opciones. La única excepción es el pedido de ayuda: mirar arriba en el inicio lo dice al instante, con una frase fija que no arma la IA. Las opciones nunca inventan datos médicos.
+No. La IA solo propone. No se dice nada sin que Juan lo confirme con un parpadeo largo, y siempre puede pedir otras opciones. La única excepción es el pedido de ayuda: mirar arriba mientras la app escucha lo dice al instante, con una frase fija que no arma la IA. Las opciones nunca inventan datos médicos.
 
 **¿La IA puede hacer cualquier cosa en la compu?**
 No. Solo hay acciones de una lista cerrada, locales y reversibles: nunca borra, ni envía mensajes, ni paga. Ninguna arranca sin que Juan confirme con un parpadeo largo, y mirando arriba se cancela.

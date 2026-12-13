@@ -28,6 +28,8 @@ export interface OrchestratorDeps {
   maxTurns?: number;
   actionsLimit?: number;
   now?: () => number;
+  /** Demo solo de diálogo (VITE_SOLO_DIALOGO): arranca en Escuchando, sin Inicio ni Módulo 2. */
+  soloDialog?: boolean;
   /** Pausa o reanuda la escucha (parpadeo largo en Escuchando). Sin esto, el gesto no hace nada. */
   toggleListening?: () => void;
 }
@@ -63,6 +65,7 @@ export class Orchestrator {
 
   constructor(private deps: OrchestratorDeps) {
     this.now = deps.now ?? (() => Date.now());
+    if (deps.soloDialog) this.state = initialState("conversation");
     let seq = 0;
     this.ctx = {
       now: this.now,
@@ -73,6 +76,7 @@ export class Orchestrator {
       resetAfterMs: deps.resetAfterMs ?? 1500,
       maxTurns: deps.maxTurns ?? 6,
       desktopEnabled: deps.desktop !== null,
+      soloDialog: deps.soloDialog ?? false,
     };
   }
 
