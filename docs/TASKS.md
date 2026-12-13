@@ -44,7 +44,7 @@ Depende de: nadie. Entrega a: Integrante 4 (eventos según `GestureEvent`).
 - [ ] **A2**: confirmar con una persona el signo de "horizontal" y medir 10 de 10 por gesto y ≤ 1 gesto falso en 2 minutos. Con menos de ~17 fps el límite de 60 ms no deja salir ningún gesto: medir fps primero.
 - [ ] **A1**: medir 25 fps en la notebook de la demo (`node scripts/ThinkPad.mjs` genera `docs/Prueba-ThinkPad.html`, que los mide) y mostrar las barras en el panel.
 - [ ] **A3, para cerrar**: probar la calibración guiada (ya en `main`, dura unos 35 s) con una persona y comparar A2 antes y después.
-- [ ] **A3 · "arriba" débil**: si el umbral calculado queda por debajo de 0,15, la calibración pone el de fábrica (0,4). Los tests de eye-tracking usan 0,021 para UP: si ese es un valor medido, esa persona no llegaría a 0,4 y se queda sin "arriba" (ayuda rápida, otras, cancelar). Acordar un mínimo propio para `up`.
+- [ ] **A3 · "arriba" débil** (decidido: se deja así hasta tener las cejas): si el umbral calculado queda por debajo de 0,15, la calibración pone el de fábrica (0,4). El 0,021 para UP es un valor medido con una persona en la notebook de integración, así que hoy, después de calibrar, esa persona no llega a "arriba" con la mirada. Respaldo: tecla ↑. Ajustar el mínimo cuando esté lo de las cejas.
 - [ ] **A3 · cejas**: el respaldo "subir las cejas" está en la pantalla pero deshabilitado. Falta que `mediapipe-source.ts` mande `brow` (`browInnerUp`) en las señales y lo use como `up` cuando `loadUpSource()` dé `"brow"`.
 - [ ] **A4**: los 500 ms de espera están en `main` y con tests; falta probar con la cámara que al taparse la cara pausa la ejecución.
 - [ ] **A5**: el anillo ya usa el progreso del detector real (`onProgress`); falta verlo con una persona.
@@ -89,15 +89,16 @@ Depende de: nadie. Entrega a: Integrante 4 (`ExecutionEvent` por SSE, opciones d
 | C6 | P1 | Jev reordena las opciones con contexto (hora + últimas acciones + última pregunta) | La razón "Jev 0.xx" aparece en el ranking |
 | C7 | P2 | Verificar con captura de pantalla (asset de imagen + `noul`) | Header `TypeSafe-Danger-Zone-Images: true` |
 
-**Falta** (`feat/desktop-agent` todavía no tiene commits: pushear lo que haya)
+**Falta** (código en `main`; las pruebas en Windows son las que informó el Integrante 3 en `docs/JEV.md`)
 
-- [ ] **C1**: el cliente de Jev está escrito; falta probarlo con la clave real y anotar la latencia en `docs/JEV.md`.
-- [ ] **C2**: confirmar la notebook que presenta y probar "Poner música" con `DESKTOP_DRY_RUN=false`, 5 de 5.
-- [ ] **C3**: pausa y cancelación andan en los tests simulados; falta con la tarea real.
-- [ ] **C4**: comprobar `result.verified` con Notas o Calculadora en esa notebook.
+- [ ] **C1**: no hay clave de TypeSafe, todo corre con decisión **mock**. Con la clave: `npx tsx src/modules/desktop-execution/providers/jev-probe.ts 5` y anotar latencias en `docs/JEV.md`.
+- [ ] **C2**: "Poner música" abrió 5 de 5 en su Windows 11. Falta repetirlo en la notebook que presenta, con `DESKTOP_DRY_RUN=false` y Spotify con sesión iniciada.
+- [ ] **C3**: pausa y cancelación verificadas en modo simulado, también por HTTP. Falta con la tarea real: ↑ solo evita la apertura si llega antes del paso "Abrir".
+- [ ] **C4**: verificación por ventana o proceso hecha. Falta probarla en la notebook que presenta.
 - [ ] **C5**: crear `scripts/seed-history.ts` (no existe).
-- [ ] **C6**: verificar que "Jev 0.xx" aparezca en el ranking con la clave real.
+- [ ] **C6**: Jev suma hora y últimas acciones; falta sumar la última pregunta y ver "Jev 0.xx" con la clave real.
 - [ ] **C7**: sin empezar.
+- [ ] **Ver fotos**: reemplazar los degradés de `data/demo-fotos/` por fotos reales, con permiso de quienes aparecen.
 
 ## Integrante 4 · Product Core · `feat/product-core`
 
@@ -116,7 +117,8 @@ Depende de: todos (con mocks hasta que lleguen). Es quien integra y presenta.
 **Falta**
 
 - [ ] **D1**: el tag `contracts-v1` existe; falta que los 4 confirmen en el grupo.
-- [ ] **D2**: integradas `feat/eye-tracking`, `feat/product-core`, `feat/communication` y `feat/calibracion`. Falta `feat/desktop-agent`.
+- [ ] **D2**: las 5 ramas están integradas en `main`. Falta la integración final de las 17:15 con los arreglos que suban.
+- [ ] **Antes de poner `DESKTOP_DRY_RUN=false`**: `server/index.ts` escucha en toda la red y no en `127.0.0.1`; alguien en el mismo wifi podría pedir acciones del catálogo. Limitarlo a la máquina local. Sumar `DESKTOP_BROWSER` a `.env.example`.
 - [ ] **D3, para cerrar**: comprobar en el proyector que se lee desde 4 metros.
 - [ ] **D5**: `DEMO.md` y `PITCH.md` están en `main`. Faltan los 3 ensayos y el video de respaldo.
 - [ ] **D7**: anillo, ayuda rápida y portada del pitch en `main`; falta la revisión final en el proyector.
