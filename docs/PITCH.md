@@ -25,14 +25,14 @@ Texto para decir en voz alta, basado en el guion de [DEMO.md](DEMO.md). Ritmo: u
 > Si ninguna le sirve, mira arriba y pide otras.
 > La IA propone; Juan decide.
 
-**0:55 – 1:15 · Actuar en la compu** [← inicio, → "Usar mi compu", "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música y la pantalla vuelve sola al comunicador; se ve la decisión de Jev]
+**0:55 – 1:15 · Actuar en la compu** [← inicio, → "Usar mi compu", "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música y la pantalla vuelve sola al comunicador]
 
 > Y no solo habla: también hace.
 > Entra a usar su compu, elige poner música, confirma con un parpadeo largo.
-> Antes de ejecutar, Jev verifica que la acción sea segura.
+> Solo acciones de una lista cerrada, y nada pasa sin que Juan confirme.
 > Y si se arrepiente, mira arriba y se cancela.
 
-**1:15 – 1:25 · Ayuda rápida** [Mostrar la barra de ayuda rápida]
+**1:15 – 1:25 · Ayuda rápida** [↑ desde el inicio: se abre la ayuda urgente]
 
 > Las urgencias, como "me duele" o "me falta el aire", están siempre a un gesto.
 > No dependen de internet ni de la IA.
@@ -49,14 +49,17 @@ Existen comunicadores por mirada, pero se usan para deletrear o elegir frases fi
 **¿La IA no habla por él?**
 No. La IA solo propone. No se dice nada sin que Juan lo confirme con un parpadeo largo, y siempre puede pedir otras opciones. Las opciones nunca inventan datos médicos.
 
-**¿Por qué Jev y no otro LLM para las acciones?**
-Jev devuelve decisiones tipadas con una probabilidad, no texto libre. El código decide con umbrales: si la confianza es baja, no ejecuta. Y solo puede elegir acciones de un catálogo cerrado, locales y reversibles: nunca borra, ni envía mensajes, ni paga.
+**¿La IA puede hacer cualquier cosa en la compu?**
+No. Solo hay acciones de una lista cerrada, locales y reversibles: nunca borra, ni envía mensajes, ni paga. Ninguna arranca sin que Juan confirme con un parpadeo largo, y mirando arriba se cancela.
 
 **¿Cuál es el modelo de negocio?**
 Para las familias es gratis. Cobramos licencias a centros de rehabilitación y fonoaudiólogas, y con el Certificado Único de Discapacidad lo cubren las obras sociales y prepagas por la Ley 24.901. A futuro, licencia por cama en terapia intensiva, para que los pacientes intubados también puedan comunicarse.
 
 **¿Qué pasa si se cansa o se tapa la cara?**
 Si deja de verse la cara, la tarea en curso se pausa sola, y un parpadeo largo la reanuda. Mirar arriba siempre cancela. Además, la calibración se repite en 20 segundos cuando cambian la luz o la postura.
+
+**¿Cuál es el siguiente paso?**
+Tres cosas, que todavía no están hechas. Una ventana flotante sobre el escritorio, para usar cualquier programa sin salir del comunicador. Saber en qué punto del monitor se mira, no solo hacia qué lado. Y una aplicación de escritorio con Electron y Whisper, para escuchar sin depender del navegador.
 
 ## Checklist de la notebook antes de presentar
 

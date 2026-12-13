@@ -10,8 +10,8 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 | 15–25 s | Juan frente a la cámara. No hace falta que elija: la pregunta abre sola Conversar | "Juan no puede hablar. Jurado: háganle cualquier pregunta." |
 | 25–45 s | Pregunta del jurado → 2 opciones → Juan mira a un lado → parpadeo largo → la notebook responde | (silencio: que se escuche la respuesta) |
 | 45–55 s | Segunda pregunta; Juan mira arriba y pide otras | "Siempre puede pedir otras: la IA propone, Juan decide." |
-| 55–75 s | ← inicio, → "Usar mi compu", "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música en la compu y la pantalla vuelve sola al comunicador; se ve la decisión de Jev | "Y no solo habla: también hace. Jev verifica que la acción sea segura antes de ejecutarla." |
-| 75–85 s | Mostrar la barra de ayuda rápida | "Las urgencias no dependen de internet ni de la IA." |
+| 55–75 s | ← inicio, → "Usar mi compu", "Poner música" → parpadeo → cuenta regresiva de 2 s → suena la música en la compu y la pantalla vuelve sola al comunicador | "Y no solo habla: también hace. Solo acciones de una lista cerrada, y nada pasa sin que Juan confirme." |
+| 75–85 s | ↑ desde el inicio: se abre la ayuda urgente | "Las urgencias no dependen de internet ni de la IA." |
 | 85–90 s | Cierre | "Pasamos de deletrear a conversar, y de pedir a hacer." |
 
 ## Checklist 30 minutos antes
@@ -54,14 +54,14 @@ Si la cámara no arranca (permiso, otra app usándola), la app igual levanta con
 | Wifi | Hotspot del celular |
 | LLM lento | A los 1,8 s se suma el modelo de respaldo; a los 3,5 s aparecen respuestas fijas solas |
 | Voz clonada | Cae sola a la voz del navegador |
-| Jev o la tarea real | `DESKTOP_ENABLED=false`: el comunicador sigue igual; se cuenta el módulo 2 con el video |
+| La tarea real | `DESKTOP_ENABLED=false`: el comunicador sigue igual; se cuenta el módulo 2 con el video |
 | Todo | Video de la demo |
 
 ## Preguntas probables del jurado
 
 - **¿Esto no existe ya?** Look to Speak usa frases fijas; SpeakFaster es investigación con teclado. Acá: solo ojos de punta a punta, respuestas según la pregunta, rioplatense y acciones en la compu.
 - **¿La IA no habla por él?** Nada se dice sin su confirmación; siempre puede pedir otras.
-- **¿Por qué Jev y no otro LLM para las acciones?** Devuelve decisiones tipadas con probabilidad, no texto: el código decide con umbrales y nunca ejecuta algo fuera del catálogo.
+- **¿La IA puede hacer cualquier cosa en la compu?** No. Solo hay acciones de una lista cerrada, locales y reversibles, y ninguna arranca sin la confirmación de Juan. Con ↑ se cancela.
 - **¿Qué pasa si se cansa o se tapa la cara?** La tarea se pausa sola.
 
 ## Preguntas de prueba para ensayar
