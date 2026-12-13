@@ -1,6 +1,6 @@
 import type { EyeTrackingEvent, Gesture, GestureSource } from "../../contracts/index.ts";
 import { DEFAULT_THRESHOLDS, GestureDetector, type EyeFeatures, type Thresholds } from "./gesture-detector.ts";
-import { applySafetyMinimums, loadThresholds } from "./calibration.ts";
+import { applySafetyMinimums, loadThresholds, loadUpSource, type CalibFeatures, type UpSource } from "./calibration.ts";
 import { FacePresence } from "./face-presence.ts";
 
 const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm";
@@ -42,10 +42,13 @@ interface CaptureSession {
   cancelFrame?: () => void;
 }
 
-const NO_FACE: EyeFeatures = { horizontal: 0, up: 0, blink: 0, facePresent: false };
+/** Señales de la fuente: `up` es siempre la mirada; `brow` (browInnerUp) va aparte para la calibración. */
+export type SourceFeatures = EyeFeatures & { brow: number };
+
+const NO_FACE: SourceFeatures = { horizontal: 0, up: 0, blink: 0, brow: 0, facePresent: false };
 
 /** Blendshapes → señales. El espejo solo se aplica a la vista previa. */
-export function featuresFromBlendshapes(b: Blend, facePresent: boolean): EyeFeatures {
+export function featuresFromBlendshapes(b: Blend, facePresent: boolean): SourceFeatures {
   const g = (k: string): number => b[k] ?? 0;
   const horizontal =
     (g("eyeLookOutRight") + g("eyeLookInLeft") - (g("eyeLookOutLeft") + g("eyeLookInRight"))) / 2;
@@ -53,6 +56,7 @@ export function featuresFromBlendshapes(b: Blend, facePresent: boolean): EyeFeat
     horizontal,
     up: (g("eyeLookUpLeft") + g("eyeLookUpRight")) / 2,
     blink: (g("eyeBlinkLeft") + g("eyeBlinkRight")) / 2,
+    brow: g("browInnerUp"),
     facePresent,
   };
 }
@@ -60,10 +64,12 @@ export function featuresFromBlendshapes(b: Blend, facePresent: boolean): EyeFeat
 export class MediaPipeGestureSource implements GestureSource {
   readonly kind = "mediapipe" as const;
   private readonly listeners = new Set<(e: EyeTrackingEvent) => void>();
-  private readonly featureListeners = new Set<(f: EyeFeatures) => void>();
+  private readonly featureListeners = new Set<(f: CalibFeatures) => void>();
   private readonly progressListeners = new Set<(gesture: Gesture | null, value: number) => void>();
   private detector: GestureDetector;
   private thresholds: Thresholds = DEFAULT_THRESHOLDS;
+  /** Qué cuenta como "arriba" para el detector. Se relee al calibrar. */
+  private upSource: UpSource = loadUpSource();
   private lastGestureFrameAt = -Infinity;
   private completedGesture: Gesture | null = null;
   private calibrating = false;
@@ -165,6 +171,7 @@ export class MediaPipeGestureSource implements GestureSource {
       horizontal: (1 - a) * this.smooth.horizontal + a * raw.horizontal,
       up: (1 - a) * this.smooth.up + a * raw.up,
       blink: (1 - a) * this.smooth.blink + a * raw.blink,
+      brow: (1 - a) * this.smooth.brow + a * raw.brow,
       facePresent: raw.facePresent,
     };
     for (const listener of this.featureListeners) {
@@ -176,10 +183,10 @@ export class MediaPipeGestureSource implements GestureSource {
     if (status) this.emit(session, { type: "TRACKING", status, timestamp: Date.now() });
     if (this.session !== session || this.calibrating) return;
     if (this.waitingForCenter) {
-      if (!raw.facePresent || this.detector.classify(this.smooth) !== null || this.detector.classify(raw) !== null) return;
+      if (!raw.facePresent || this.detector.classify(this.forDetector(this.smooth)) !== null || this.detector.classify(this.forDetector(raw)) !== null) return;
       this.waitingForCenter = false;
     }
-    const event = this.detector.update(this.smooth, now);
+    const event = this.detector.update(this.forDetector(this.smooth), now);
     this.lastGestureFrameAt = now;
     this.completedGesture = event?.gesture ?? null;
     const progress = this.progress(now);
@@ -205,12 +212,14 @@ export class MediaPipeGestureSource implements GestureSource {
     this.resetProgress();
     if (active) return;
     if (thresholds) this.thresholds = { ...thresholds };
+    this.upSource = loadUpSource();
     this.detector = this.createDetector();
     this.waitingForCenter = true;
   }
 
   setThresholds(t: Thresholds): void {
     this.thresholds = { ...t };
+    this.upSource = loadUpSource(); // al terminar de calibrar, sin recargar
     this.detector.setThresholds(this.thresholds);
     this.resetProgress();
   }
@@ -256,9 +265,19 @@ export class MediaPipeGestureSource implements GestureSource {
   }
 
   /** Para las barras de diagnóstico y la calibración. */
-  onFeatures(listener: (f: EyeFeatures) => void): () => void {
+  /** `brow` es opcional en la firma para que fuentes sin cejas (mocks) sigan sirviendo. */
+  onFeatures(listener: (f: CalibFeatures) => void): () => void {
     this.featureListeners.add(listener);
     return () => this.featureListeners.delete(listener);
+  }
+
+  getUpSource(): UpSource {
+    return this.upSource;
+  }
+
+  /** Con "brow", el detector ve las cejas como "arriba". onFeatures sigue mandando la mirada en `up`. */
+  private forDetector(f: SourceFeatures): EyeFeatures {
+    return this.upSource === "brow" ? { ...f, up: f.brow } : f;
   }
 
   private createDetector(): GestureDetector {
