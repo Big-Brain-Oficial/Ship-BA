@@ -290,13 +290,18 @@ export class TaskExecutor {
       open: () => a.playMedia(op.root, op.file),
       decidedByProvider: false,
       returnToCommunicator: true,
-      // Abrir el reproductor no es reproducir: se espera a que Windows informe "Playing".
+      // Abrir el reproductor no es reproducir: se espera "Playing" Y que lo que suena sea una pista
+      // de la carpeta configurada (si ya sonaba otra cosa, eso no cuenta como éxito).
       verifyFn: async () => {
+        const tracks = new Set((await a.listTracks(op.root)).map((t) => t.toLowerCase()));
         const limit = Date.now() + (this.deps.verifyTimeoutMs ?? EXECUTOR_DEFAULTS.verifyTimeoutMs);
         for (;;) {
           const st = await a.mediaState();
-          if (st?.status === "Playing") return { verified: true, detail: `Sonando${st.title ? `: ${st.title}` : ""}` };
-          if (Date.now() >= limit) return { verified: false, detail: st ? `El reproductor quedó en ${st.status}` : "No se detectó reproducción" };
+          if (st?.status === "Playing" && tracks.has(st.title.trim().toLowerCase())) return { verified: true, detail: `Sonando: ${st.title}` };
+          if (Date.now() >= limit) {
+            if (st?.status === "Playing") return { verified: false, detail: `Suena algo, pero no se pudo confirmar que sea la música de la carpeta (${st.title || "sin título"})` };
+            return { verified: false, detail: st ? `El reproductor quedó en ${st.status}` : "No se detectó reproducción" };
+          }
           await sleep(this.deps.verifyPollMs ?? EXECUTOR_DEFAULTS.verifyPollMs);
         }
       },

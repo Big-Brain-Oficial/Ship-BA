@@ -19,7 +19,7 @@ Lo que el jurado tiene que ver: una persona que no puede hablar **responde una p
 - [ ] Notebook enchufada; Chrome actualizado; permisos de cámara y micrófono dados.
 - [ ] `.env` con claves reales; `npm run dev`; `/api/health` sin mocks (o los mocks que queden, asumidos).
 - [ ] `DESKTOP_DRY_RUN=false` y "Poner música" probada 2 veces en esta notebook. No hace falta Spotify ni internet: suena `data/demo-musica/`.
-- [ ] Después del último ensayo: cerrar el reproductor (si algo ya suena, "Poner música" se da por verificada igual) y mover `data/action-history.jsonl` a otra carpeta. Si no, por 2 h el menú arranca con "Pausar o seguir" y "Poner música" no aparece primera.
+- [ ] Después del último ensayo: cerrar el reproductor y mover `data/action-history.jsonl` a otra carpeta. Si no, por 2 h el menú arranca con "Pausar o seguir" y "Poner música" no aparece primera.
 - [ ] Luz de frente a Juan (aro o lámpara); nada de ventana atrás.
 - [ ] Calibración hecha con Juan en la silla de la demo.
 - [ ] Micrófono apuntando al jurado; volumen de parlantes probado en el lugar.
