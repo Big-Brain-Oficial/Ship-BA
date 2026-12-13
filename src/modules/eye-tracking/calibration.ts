@@ -171,6 +171,14 @@ export function validateSamples(s: CalibrationSamples, minSamples = MIN_SAMPLES)
   return { ok: errors.length === 0, errors, warnings, horizontalInverted };
 }
 
+// ---------- Dibujo ----------
+
+/** Posición 0..100 de `value` en una barra de `min` a `max`, recortada a los bordes. */
+export function barPercent(value: number, min: number, max: number): number {
+  if (!(max > min) || !Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
+}
+
 // ---------- Persistencia ----------
 
 const KEY = "hco.thresholds.v1";

@@ -10,6 +10,7 @@ import {
   emptySamples,
   stepAt,
   validateSamples,
+  barPercent,
   type CalibrationSamples,
 } from "../src/modules/eye-tracking/calibration.ts";
 
@@ -127,4 +128,14 @@ test("si no mueve los ojos, no valida", () => {
 
 test("muestras vacías no validan", () => {
   assert.equal(validateSamples(emptySamples()).ok, false);
+});
+
+test("barPercent ubica, recorta y no rompe con rangos raros", () => {
+  assert.equal(barPercent(0, -1, 1), 50);
+  assert.equal(barPercent(-1, -1, 1), 0);
+  assert.equal(barPercent(0.25, 0, 1), 25);
+  assert.equal(barPercent(5, 0, 1), 100);
+  assert.equal(barPercent(-5, 0, 1), 0);
+  assert.equal(barPercent(Number.NaN, 0, 1), 0);
+  assert.equal(barPercent(0.5, 1, 1), 0);
 });

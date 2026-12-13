@@ -12,6 +12,7 @@ import {
   type CalibrationCheck,
   type StepState,
 } from "../modules/eye-tracking/calibration.ts";
+import { CalibrationFeatureBars } from "./CalibrationFeatureBars.tsx";
 
 /** Solo hace falta poder escuchar las señales por cuadro. */
 type FeatureFeed = Pick<MediaPipeGestureSource, "onFeatures">;
@@ -112,6 +113,12 @@ export function CalibrationScreen({ source, onDone, onCancel }: Props) {
               </tbody>
             </table>
           )}
+          {result.check.ok && (
+            <>
+              <p style={styles.hint}>Probá: las barras se ponen verdes al pasar el umbral nuevo</p>
+              <CalibrationFeatureBars source={source} thresholds={result.thresholds} style={styles.barsResult} />
+            </>
+          )}
           {[...result.check.errors, ...result.check.warnings].map((m) => (
             <p key={m} style={styles.note}>
               {m}
@@ -146,6 +153,7 @@ export function CalibrationScreen({ source, onDone, onCancel }: Props) {
               <div style={{ ...styles.ring, transform: `scale(${1 - state.stepProgress * 0.6})` }} />
             </div>
           )}
+          <CalibrationFeatureBars source={source} style={styles.barsLive} />
           <div style={styles.bar}>
             <div style={{ ...styles.barFill, width: `${state.totalProgress * 100}%` }} />
           </div>
@@ -198,6 +206,9 @@ const styles: Record<string, CSSProperties> = {
   title: { fontSize: "5vw", margin: 0 },
   table: { fontSize: "2.6vw", fontVariantNumeric: "tabular-nums", borderCollapse: "collapse" },
   cell: { padding: "0.4vh 2vw" },
+  hint: { fontSize: "1.8vw", opacity: 0.7, margin: 0 },
+  barsResult: { width: "60vw", fontSize: "1.6vw" },
+  barsLive: { position: "absolute", bottom: "9vh", width: "44vw", fontSize: "1.3vw", opacity: 0.85 },
   note: { fontSize: "2vw", color: "#ffb84d", margin: 0, textAlign: "center" },
   buttons: { display: "flex", gap: "2vw", marginTop: "2vh" },
   button: { fontSize: "2.6vw", padding: "1.2vh 3vw", borderRadius: 14, border: "none", cursor: "pointer" },
