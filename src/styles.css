@@ -209,3 +209,60 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .splash p { margin: 0; font-size: clamp(28px, 3.2vw, 56px); color: var(--muted); line-height: 1.4; }
 .splash b { color: var(--accent); font-weight: 800; }
 @keyframes splash-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Modo demo en pantallas chicas (1366x768, 1280x720) ----------
+   1920x1080 no entra en esta media query: allá todo queda como está.
+   Las indicaciones dejan de ser absolutas (se pisaban con el círculo) y pasan a una grilla;
+   la app mide exactamente la ventana y nada empuja más allá (sin scroll). */
+@media (max-width: 1599px), (max-height: 899px) {
+  .app.demo { height: 100vh; height: 100dvh; min-height: 0; }
+  .app.demo .stage { height: 100%; min-height: 0; padding: 18px 32px 0; }
+  .app.demo .topbar { min-height: 52px; }
+  .app.demo .pill { font-size: 26px; padding: 8px 20px; }
+  .app.demo .camera { width: 180px; }
+
+  /* Escuchando: grilla ↑ / ← círculo → */
+  .app.demo .home {
+    min-height: 0; display: grid; gap: 16px 24px; padding: 12px 0;
+    grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: ". up ." "left center right"; place-items: center;
+  }
+  .app.demo .hint { position: relative; inset: auto; transform: none; font-size: 26px; padding: 12px 20px; }
+  .app.demo .hint-up { grid-area: up; }
+  .app.demo .hint-left { grid-area: left; }
+  .app.demo .hint-right { grid-area: right; }
+  .app.demo .listening { grid-area: center; gap: 16px; }
+  .app.demo .pulse { width: 96px; height: 96px; }
+  .app.demo .partial { font-size: 38px; }
+  .app.demo .hint .gesture-progress { width: 64px; height: 64px; top: -24px; right: -24px; }
+
+  /* Elegir y confirmar */
+  .app.demo .choose { min-height: 0; gap: 12px; padding-top: 4px; }
+  .app.demo .question { font-size: 36px; }
+  .app.demo .question small { font-size: 22px; }
+  .app.demo.menu-quick_help .question small { font-size: 28px; }
+  .app.demo .more { font-size: 22px; padding: 6px 20px; }
+  .app.demo .cards { min-height: 0; gap: 24px; padding-bottom: 16px; }
+  .app.demo .card { padding: 28px; gap: 10px; }
+  .app.demo .card .arrow { font-size: 32px; }
+  .app.demo .card .label, .app.demo.menu-quick_help .card .label { font-size: 46px; }
+  .app.demo .confirm-hint { font-size: 24px; }
+  .app.demo .card .gesture-progress { width: 104px; height: 104px; bottom: 18px; right: 18px; }
+
+  /* Hablar y hacer */
+  .app.demo .speaking, .app.demo .done { min-height: 0; gap: 16px; }
+  .app.demo .said, .app.demo .speaking.urgent .said { font-size: 56px; }
+  .app.demo .urgent-tag { font-size: 24px; padding: 8px 22px; }
+  .app.demo .wave { height: 60px; }
+  .app.demo .done { font-size: 60px; }
+  .app.demo .execution { min-height: 0; gap: 16px; }
+  .app.demo .execution h2 { font-size: 48px; }
+  .app.demo .step { font-size: 28px; }
+  .app.demo .decision { font-size: 22px; }
+
+  /* Ayuda rápida y métricas: una línea más baja */
+  .app.demo .quickhelp { gap: 10px; padding: 12px 190px 16px 0; }
+  .app.demo .qh-title { font-size: 15px; }
+  .app.demo .quickhelp button { font-size: 18px; padding: 8px 14px; }
+  .app.demo .metrics { font-size: 14px; right: 16px; bottom: 10px; }
+}
