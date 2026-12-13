@@ -1,11 +1,11 @@
-# Estado del equipo · ronda 8 · 16:52
+# Estado del equipo · ronda 9 · 17:15
 
-`main` en `404e7c8` · check: 208 en verde · simulate: bien · `src/contracts` sin cambios.
-Clon limpio: `npm install`, check y `npm start` bien.
+`main` en `1c458e8` · check: 224 en verde · simulate: bien · `src/contracts` sin cambios.
+Clon limpio: `npm install`, check, simulate y compilación bien.
 
-**Quién trabaja:** supervisor (`main`) y la sesión de calibración, que hace el producto final en `feat/producto-final` (todavía sin commits). Las demás ramas están cerradas.
+**Congelado desde las 17:20:** solo se arreglan fallas que rompan la demo, y con el OK de Tobías.
 
-**Entró en esta ronda:** programa de Windows (acceso directo, pantalla completa, inicio automático). Probado desde el acceso directo en la notebook de Tobías, con Chrome y Edge, cámara real y voz. El permiso de cámara se aceptó automáticamente en la prueba: falta tocar "Permitir" una vez a mano.
+**Entró en esta ronda:** `feat/producto-final` completa (inicio con dos módulos, ayuda urgente fija arriba, indicador de micrófono, GSAP) y el programa de Windows. El guion ya no nombra a Jev: la clave seguía en 401 a las 17:00.
 
 ## Plan hasta la entrega
 
@@ -13,7 +13,7 @@ Clon limpio: `npm install`, check y `npm start` bien.
 | --- | --- |
 | 16:30 | Corte de claves: LLM anda; la clave de TypeSafe está cargada pero da 401 |
 | 16:45 | Rediseño visual adentro: **hecho 16:29** |
-| 17:00 | Si Jev sigue en 401, se cambia el guion |
+| 17:00 | Jev sigue en 401: guion cambiado, **hecho** |
 | 17:20 | **Congelamiento**: solo arreglos |
 | 17:20 a 17:45 | Ensayos con `DEMO.md` y video de respaldo |
 | 17:45 | Repo verificado: clon limpio + `npm install` + `npm run dev` |
@@ -34,14 +34,14 @@ Clon limpio: `npm install`, check y `npm start` bien.
 | Comunicación | 4 respuestas del LLM | **Real** en la notebook de Tobías: `gemini-3.5-flash-lite`, 750 a 1700 ms | Sí, Tobías. Falta contar 8 de 10 bajo 1,5 s |
 | Comunicación | Modelo de respaldo (`LLM_FALLBACK_MODEL=gemini-3.1-flash-lite`): entra con 503, 429 o a los 1,8 s | Real. Probado con dos 503 reales: respondió en 1,6 y 2,5 s | No |
 | Comunicación | Respuestas fijas si ningún modelo responde en 3,5 s | Real | No |
-| Comunicación | Micrófono (`VITE_TRANSCRIBER=webspeech`) | **Apagado** en la notebook de Tobías: está en `text` | No |
+| Comunicación | Micrófono (`VITE_TRANSCRIBER=webspeech`) | Real, prendido en la notebook de Tobías | No |
 | Comunicación | Pausa de escucha (tecla M; con parpadeo solo si `VITE_BLINK_PAUSE=true`) | Real, parpadeo **apagado** | No |
 | Comunicación | Voz del navegador | Real | Sin confirmar en el lugar |
 | Comunicación | Voz de Gemini o clonada | Conectada, sin activar | No |
 | Comunicación | Ayuda rápida sin internet | Real | No |
-| Escritorio | Música local, con verificación y vuelta al comunicador | Simulado en la notebook de Tobías (`DESKTOP_DRY_RUN=true`) | Sí, Juan Ignacio en su Windows 11 |
-| Escritorio | Pausar, siguiente y volumen | Simulado, igual que arriba | Sí, Juan Ignacio |
-| Escritorio | Noticias de Racing Club y abrir apps | Simulado, igual que arriba | En parte, Juan Ignacio |
+| Escritorio | Música local, con verificación y vuelta al comunicador | Real en la notebook de Tobías (`DESKTOP_DRY_RUN=false`) | Sí, Juan Ignacio en su Windows 11 |
+| Escritorio | Pausar, siguiente y volumen | Real, igual que arriba | Sí, Juan Ignacio |
+| Escritorio | Noticias de Racing Club y abrir apps | Real, igual que arriba | En parte, Juan Ignacio |
 | Escritorio | Cuenta regresiva de 2 s y cancelar con ↑ | Real | Solo por HTTP, en modo simulado |
 | Escritorio | Decisión de seguridad y orden de opciones (Jev) | **Mock** | No |
 | Core | Flujo completo, confirmar y cancelar | Real | Sin ensayo completo todavía |
@@ -61,11 +61,11 @@ Clon limpio: `npm install`, check y `npm start` bien.
 
 ## Riesgos para la demo, por gravedad
 
-1. **Gestos sin medir con una persona**: 10 intentos por gesto, "arriba" con cejas y los huecos de 150 ms. Respaldo: teclado.
-2. **Micrófono apagado y sin probar** en la notebook de Tobías (`VITE_TRANSCRIBER=text`). Sin él, la pregunta del jurado hay que escribirla.
-3. **Escritorio sin probar de verdad en la notebook de la demo.** En la de Tobías ninguna acción iba a abrir: PowerShell no está en el PATH. Corregido en `server/env.ts`; falta probar "Poner música" con `DESKTOP_DRY_RUN=false`.
-4. **Gemini da 503 seguido** y la clave tiene cuota por minuto. El respaldo lo cubre; si fallan los dos, salen respuestas fijas.
-5. **El guion dice que Jev verifica la seguridad** y hoy eso es mock. Corregir el guion si la clave no anda.
+1. **El micrófono toma cualquier charla cerca** y la pantalla se va del inicio a Conversar. Pasó en una prueba, con voces de la sala. Pausar con `M` hasta la pregunta.
+2. **Gestos sin medir con una persona**: 10 intentos por gesto, "arriba" con cejas y los huecos de 150 ms. Respaldo: teclado.
+3. **Micrófono sin probar con ruido** en la notebook de Tobías (ya está en `webspeech`).
+4. **"Poner música" de verdad, sin confirmar** en la notebook de la demo. `DESKTOP_DRY_RUN=false` ya está puesto.
+5. **Gemini da 503 seguido** y la clave tiene cuota por minuto. El respaldo lo cubre; si fallan los dos, salen respuestas fijas.
 6. **"Poner música" no sale primera si se ensayó en las últimas 2 h** (checklist de `DEMO.md`).
 
 ## Qué sigue en MOCK
@@ -73,4 +73,3 @@ Clon limpio: `npm install`, check y `npm start` bien.
 | Pieza | Por qué |
 | --- | --- |
 | Jev | TypeSafe rechaza la clave (HTTP 401). Con Jev caído la acción sigue igual, por catálogo y confirmación |
-| Escritorio | `DESKTOP_DRY_RUN=true` hasta probar en la notebook de la demo |
