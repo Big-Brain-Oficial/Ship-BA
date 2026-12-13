@@ -36,18 +36,18 @@ Depende de: nadie. Entrega a: Integrante 4 (eventos según `GestureEvent`).
 **Hecho de A2**
 
 - [x] Tiempos nuevos: mirada sostenida 600 ms, parpadeo largo 700 ms, pausa entre gestos 900 ms.
-- [x] Un gesto se descarta si hay un hueco de más de 60 ms entre cuadros.
+- [x] Un gesto se descarta si hay un hueco entre cuadros. Hoy el límite es 60 ms y **hay que subirlo a ~150 ms**: una caída a 18 fps corta el gesto.
 - [x] `setThresholds(t)` ajusta los umbrales en vivo, sin recargar.
 
 **Falta**
 
 - [ ] **A2**: confirmar con una persona el signo de "horizontal" y medir 10 de 10 por gesto y ≤ 1 gesto falso en 2 minutos. Con menos de ~17 fps el límite de 60 ms no deja salir ningún gesto: medir fps primero.
-- [ ] **A1**: medir 25 fps en la notebook de la demo (`node scripts/ThinkPad.mjs` genera `docs/Prueba-ThinkPad.html`, que los mide) y mostrar las barras en el panel.
+- [ ] **A1**: barras, umbrales y fps en el panel "Diagnóstico ocular" (oculto en `?demo`). Gastón midió 27 fps de promedio, con caídas a 18. Falta confirmarlo en la notebook de la demo.
 - [ ] **A3, para cerrar**: probar la calibración guiada (ya en `main`, dura unos 35 s) con una persona y comparar A2 antes y después.
 - [ ] **A3 · "arriba" débil** (decidido: se deja así hasta tener las cejas): si el umbral calculado queda por debajo de 0,15, la calibración pone el de fábrica (0,4). El 0,021 para UP es un valor medido con una persona en la notebook de integración, así que hoy, después de calibrar, esa persona no llega a "arriba" con la mirada. Respaldo: tecla ↑. Ajustar el mínimo cuando esté lo de las cejas.
 - [ ] **A3 · cejas**: el respaldo "subir las cejas" está en la pantalla pero deshabilitado. Falta que `mediapipe-source.ts` mande `brow` (`browInnerUp`) en las señales y lo use como `up` cuando `loadUpSource()` dé `"brow"`.
 - [ ] **A4**: los 500 ms de espera están en `main` y con tests; falta probar con la cámara que al taparse la cara pausa la ejecución.
-- [ ] **A5**: el anillo ya usa el progreso del detector real (`onProgress`); falta verlo con una persona.
+- [ ] **A5**: `progress(now)` ya está en la fuente y lo usa el anillo; falta verlo con una persona.
 - [ ] **A6, A7**: sin empezar.
 
 ## Integrante 2 · Communication · `feat/communication`
