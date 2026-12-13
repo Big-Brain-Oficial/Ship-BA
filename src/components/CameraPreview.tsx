@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { GestureSource } from "../contracts/index.ts";
 import type { EyeFeatures, GestureProgress, MediaPipeGestureSource, Thresholds } from "../modules/eye-tracking/index.ts";
+import { upSignal } from "../modules/eye-tracking/mediapipe-source.ts";
 
 function cameraSource(gestures: GestureSource): MediaPipeGestureSource | null {
   // Core envuelve la cámara para mantener el teclado como respaldo.
@@ -97,6 +98,12 @@ function EyeTrackingDiagnostics({ camera }: { camera: MediaPipeGestureSource }) 
       <p>{fps.toFixed(1)} FPS procesados · {features ? (features.facePresent ? "Cara visible" : "Sin cara") : "Sin cuadros"}</p>
       <div><label>Horizontal {(features?.horizontal ?? 0).toFixed(3)} <meter min={-1} max={1} value={features?.horizontal ?? 0} /></label></div>
       <div><label>UP {(features?.up ?? 0).toFixed(3)} <meter min={0} max={1} value={features?.up ?? 0} /></label></div>
+      {/* Lo que usa el detector: máx(cejas, mirada arriba) contra su umbral. Si no pasa el umbral, ↑ no sale. */}
+      <div><label>
+        UP efectivo {upSignal(features ?? { up: 0 }).toFixed(3)} / umbral {thresholds.up.toFixed(3)}
+        {upSignal(features ?? { up: 0 }) >= thresholds.up ? " ✔" : ""} · cejas {((features as { brow?: number } | null)?.brow ?? 0).toFixed(3)}
+        <meter min={0} max={1} low={thresholds.up} value={upSignal(features ?? { up: 0 })} />
+      </label></div>
       <div><label>Cierre {(features?.blink ?? 0).toFixed(3)} <meter min={0} max={1} value={features?.blink ?? 0} /></label></div>
       <p>Gesto candidato {progress.gesture ?? "—"} · {Math.round(progress.value * 100)} %</p>
       <form onSubmit={applyThresholds} key={JSON.stringify(thresholds)}>

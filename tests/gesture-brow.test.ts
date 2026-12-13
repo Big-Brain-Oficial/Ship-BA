@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { MediaPipeGestureSource, featuresFromBlendshapes } from "../src/modules/eye-tracking/mediapipe-source.ts";
+import { MediaPipeGestureSource, UP_MAX_THRESHOLD, featuresFromBlendshapes } from "../src/modules/eye-tracking/mediapipe-source.ts";
 import type { CalibFeatures } from "../src/modules/eye-tracking/calibration.ts";
 
 type Capture = NonNullable<ConstructorParameters<typeof MediaPipeGestureSource>[1]>;
@@ -111,20 +111,21 @@ test("featuresFromBlendshapes manda browInnerUp aparte y up sigue siendo la mira
   assert.ok(Math.abs(f.up - 0.3) < 1e-9);
 });
 
-test('con "brow": subir las cejas emite UP y mirar arriba no', async (t) => {
-  const { f, gestures, source } = await setup(t, "brow");
-  assert.equal(source.getUpSource(), "brow");
-  hold(f, { gazeUp: 0.8 });
-  assert.deepEqual(gestures, []);
-  hold(f, { brow: 0.8 });
-  assert.deepEqual(gestures, ["UP"]);
-});
+for (const mode of ["gaze", "brow"] as const) {
+  test(`UP = máx(cejas, mirada) en modo "${mode}": subir las cejas emite UP y mirar arriba también`, async (t) => {
+    const { f, gestures } = await setup(t, mode);
+    hold(f, { brow: 0.8 });
+    assert.deepEqual(gestures, ["UP"]);
+    hold(f, { gazeUp: 0.8 });
+    assert.deepEqual(gestures, ["UP", "UP"]);
+  });
+}
 
-test('con "gaze": mirar arriba emite UP y subir las cejas no', async (t) => {
-  const { f, gestures } = await setup(t, "gaze");
-  hold(f, { brow: 0.8 });
-  assert.deepEqual(gestures, []);
-  hold(f, { gazeUp: 0.8 });
+test("UP con umbral alto (0,4 de fábrica o calibración alta) se topea en 0,25; izquierda, derecha y parpadeo no cambian", async (t) => {
+  const { f, gestures, source } = await setup(t, "gaze");
+  source.setThresholds({ left: -0.35, right: 0.35, up: 0.6, blink: 0.5 });
+  assert.deepEqual(source.getThresholds(), { left: -0.35, right: 0.35, up: UP_MAX_THRESHOLD, blink: 0.5 });
+  hold(f, { brow: 0.3 }); // 0,3 no llegaba a 0,4 ni a 0,6
   assert.deepEqual(gestures, ["UP"]);
 });
 
@@ -140,22 +141,3 @@ test("onFeatures manda la mirada en up y las cejas en brow, también en modo cej
   assert.ok(seen.brow < 0.15, `brow ${seen.brow}`);
 });
 
-test("cambia de mirada a cejas al terminar de calibrar, sin recargar", async (t) => {
-  const { f, gestures, source, storage } = await setup(t, "gaze");
-  storage.setUp("brow"); // lo guarda la pantalla de calibración
-  hold(f, { brow: 0.8 });
-  assert.deepEqual(gestures, [], "sin setThresholds todavía usa la mirada");
-  source.setThresholds(THRESHOLDS);
-  assert.equal(source.getUpSource(), "brow");
-  hold(f, { brow: 0.8 });
-  assert.deepEqual(gestures, ["UP"]);
-  storage.setUp("gaze");
-  source.setCalibrating(true);
-  source.setCalibrating(false, THRESHOLDS);
-  assert.equal(source.getUpSource(), "gaze");
-  f.run(200);
-  hold(f, { brow: 0.8 });
-  assert.deepEqual(gestures, ["UP"]);
-  hold(f, { gazeUp: 0.8 });
-  assert.deepEqual(gestures, ["UP", "UP"]);
-});

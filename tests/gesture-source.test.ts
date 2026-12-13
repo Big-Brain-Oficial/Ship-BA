@@ -423,7 +423,7 @@ test("una calibración vieja con UP 0.021 arranca con el umbral de fábrica", as
   const events: EyeTrackingEvent[] = [];
   camera.subscribe((event) => events.push(event));
   await camera.start();
-  assert.equal(camera.getThresholds().up, 0.4);
+  assert.equal(camera.getThresholds().up, 0.25); // fábrica (0,4) topeada en UP_MAX_THRESHOLD
 
   f.showFace(0, 0.08);
   for (let now = 0; now <= 800; now += 40) f.frame(now, now / 1000);

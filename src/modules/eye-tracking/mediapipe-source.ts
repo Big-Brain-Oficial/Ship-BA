@@ -45,6 +45,12 @@ interface CaptureSession {
 /** Señales de la fuente: `up` es siempre la mirada; `brow` (browInnerUp) va aparte para la calibración. */
 export type SourceFeatures = EyeFeatures & { brow: number };
 
+/** UP nunca pide más que esto: con 0,4 (fábrica) o una calibración alta, mirar arriba o subir las cejas no llegaba. */
+export const UP_MAX_THRESHOLD = 0.25;
+const capUp = (t: Thresholds): Thresholds => ({ ...t, up: Math.min(t.up, UP_MAX_THRESHOLD) });
+/** Lo que el detector ve como "arriba": lo que más se mueva entre cejas y mirada. */
+export const upSignal = (f: { up: number; brow?: number }): number => Math.max(f.up, f.brow ?? 0);
+
 const NO_FACE: SourceFeatures = { horizontal: 0, up: 0, blink: 0, brow: 0, facePresent: false };
 
 /** Blendshapes → señales. El espejo solo se aplica a la vista previa. */
@@ -86,7 +92,7 @@ export class MediaPipeGestureSource implements GestureSource {
     private readonly capture = platform,
   ) {
     const saved = loadThresholds();
-    this.thresholds = { ...DEFAULT_THRESHOLDS, ...(opts.thresholds ?? (saved && applySafetyMinimums(saved).thresholds)) };
+    this.thresholds = capUp({ ...DEFAULT_THRESHOLDS, ...(opts.thresholds ?? (saved && applySafetyMinimums(saved).thresholds)) });
     this.detector = this.createDetector();
     this.video = capture.createVideo();
     this.video.playsInline = true;
@@ -211,14 +217,14 @@ export class MediaPipeGestureSource implements GestureSource {
     this.calibrating = active;
     this.resetProgress();
     if (active) return;
-    if (thresholds) this.thresholds = { ...thresholds };
+    if (thresholds) this.thresholds = capUp(thresholds);
     this.upSource = loadUpSource();
     this.detector = this.createDetector();
     this.waitingForCenter = true;
   }
 
   setThresholds(t: Thresholds): void {
-    this.thresholds = { ...t };
+    this.thresholds = capUp(t);
     this.upSource = loadUpSource(); // al terminar de calibrar, sin recargar
     this.detector.setThresholds(this.thresholds);
     this.resetProgress();
@@ -275,9 +281,9 @@ export class MediaPipeGestureSource implements GestureSource {
     return this.upSource;
   }
 
-  /** Con "brow", el detector ve las cejas como "arriba". onFeatures sigue mandando la mirada en `up`. */
+  /** El detector ve como "arriba" el máximo entre cejas y mirada. onFeatures sigue mandando la mirada en `up`. */
   private forDetector(f: SourceFeatures): EyeFeatures {
-    return this.upSource === "brow" ? { ...f, up: f.brow } : f;
+    return { ...f, up: upSignal(f) };
   }
 
   private createDetector(): GestureDetector {
