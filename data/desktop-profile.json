@@ -1,6 +1,6 @@
 {
   "photos": { "enabled": false, "root": "data/demo-fotos" },
-  "music": { "root": "data/demo-musica", "playlist": "lista.m3u" },
+  "music": { "root": "data/demo-musica", "playlist": "01-melodia-tranquila.wav" },
   "news": { "topic": "Racing Club" },
-  "launchers": { "whatsapp": true, "youtube": true, "notes": true, "calculator": true }
+  "launchers": { "whatsapp": true, "youtube": true, "spotify": true, "notes": true, "calculator": true }
 }

@@ -9,7 +9,7 @@ import { readdir } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { DesktopOperation, MediaKey, OsMap } from "../catalog.ts";
+import { SPOTIFY_URI, type DesktopOperation, type MediaKey, type OsMap } from "../catalog.ts";
 
 const run = promisify(execFile);
 
@@ -213,7 +213,7 @@ export function buildOpenCommand(op: DesktopOperation, platform: NodeJS.Platform
     if (!/^https:\/\//.test(target)) throw new Error("Solo URLs https");
     // Sin espacios ni comillas: Start-Process une los argumentos con espacios.
     if (/[\s"'`]/.test(target)) throw new Error("URL con caracteres no permitidos");
-  } else if (!/^[\w .-]+$/.test(target)) {
+  } else if (!/^[\w .-]+$/.test(target) && target !== SPOTIFY_URI) {
     throw new Error("Nombre de aplicación no permitido");
   }
 

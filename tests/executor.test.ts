@@ -640,3 +640,34 @@ test("música: un MP3 con etiqueta (título distinto del archivo) que empieza a 
   assert.equal(events.at(-1)?.result?.verified, true);
   assert.match(events.at(-1)?.result?.detail ?? "", /Canción con etiqueta/);
 });
+
+test("Spotify: abre solo su URI, comprueba el proceso y vuelve al comunicador", async () => {
+  const spotify = DESKTOP_CATALOG.find((a) => a.id === "spotify")!;
+  const cmd = buildOpenCommand(spotify.op, "win32");
+  assert.equal(cmd.env?.SHIPBA_TARGET, "spotify:");
+  for (const bad of ["spotify:track:1", "ms-settings:", "file:", "calc:"]) {
+    assert.throws(() => buildOpenCommand({ kind: "open_app", app: { win32: bad } }, "win32"), bad);
+  }
+
+  class Running extends DryRunDesktopAdapter {
+    override async runningApps() {
+      return this.opened.length ? ["SpotifyLauncher.exe", "Spotify.exe"] : ["SpotifyLauncher.exe"];
+    }
+  }
+  const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyPollMs: 1 }, new Running("win32"));
+  executor.start(task("spotify"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, true);
+  assert.deepEqual(adapter.focused, ["Hablar con los ojos"]);
+});
+
+test("Spotify: se puede apagar en el perfil y, si no abre, no se da por verificada", async () => {
+  const { profile } = parseDesktopProfile({ launchers: { spotify: false } });
+  assert.ok(!buildCatalog(profile).some((a) => a.id === "spotify"));
+  const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyPollMs: 1, verifyTimeoutMs: 20 }, new DryRunDesktopAdapter("win32"));
+  executor.start(task("spotify"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, false);
+});

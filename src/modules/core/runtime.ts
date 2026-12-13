@@ -19,6 +19,7 @@ import { HttpDesktopClient } from "../desktop-execution/index.ts";
 import { MockDesktopClient, MockIntentGenerator } from "../../mocks/index.ts";
 import { Orchestrator } from "./orchestrator.ts";
 import { MergedGestureSource } from "./merged-gestures.ts";
+import { withListeningAction } from "./listening-action.ts";
 
 export interface Runtime {
   orch: Orchestrator;
@@ -85,6 +86,9 @@ export async function createRuntime(): Promise<Runtime> {
     desktop = new MockDesktopClient();
     mocks.push("sin servidor: LLM, Jev y escritorio simulados");
   }
+
+  // Con micrófono, la persona lo prende y apaga sola desde "Usar mi compu".
+  if (desktop && !textInput) desktop = withListeningAction(desktop, speechGate);
 
   const orch = new Orchestrator({
     gestures,

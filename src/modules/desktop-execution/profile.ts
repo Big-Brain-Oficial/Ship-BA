@@ -59,6 +59,7 @@ export function parseDesktopProfile(raw: unknown): { profile: DesktopProfile; wa
       launchers: {
         whatsapp: bool(launchers.whatsapp, d.launchers.whatsapp, "launchers.whatsapp", warn),
         youtube: bool(launchers.youtube, d.launchers.youtube, "launchers.youtube", warn),
+        spotify: bool(launchers.spotify, d.launchers.spotify, "launchers.spotify", warn),
         notes: bool(launchers.notes, d.launchers.notes, "launchers.notes", warn),
         calculator: bool(launchers.calculator, d.launchers.calculator, "launchers.calculator", warn),
       },

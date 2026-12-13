@@ -8,6 +8,7 @@ import { SpeechGate } from "../src/modules/communication/speech-gate.ts";
 import { BrowserSpeechSynthesizer } from "../src/modules/communication/synthesizers.ts";
 import type { RecognitionLike, RecognitionResultEvent } from "../src/modules/communication/transcribers.ts";
 import { Orchestrator } from "../src/modules/core/orchestrator.ts";
+import { withListeningAction } from "../src/modules/core/listening-action.ts";
 import { blinkToggles } from "../src/modules/core/runtime.ts";
 import { config } from "../src/config/index.ts";
 import { waitFor } from "./helpers.ts";
@@ -30,6 +31,10 @@ function fakeVoice(t: TestContext) {
 }
 
 async function setup(t: TestContext, blinkPause = false) {
+  const ran: string[] = [];
+  const music: IntentOption = { id: "m", kind: "DESKTOP_ACTION", label: "Poner música", payload: { actionId: "music", goal: "x" }, source: "choice_engine" };
+  const off = async () => {};
+  const inner = { listOptions: async () => [music, { ...music, id: "n", label: "Noticias" }], run: async (k: { actionId: string }) => void ran.push(k.actionId), pause: off, resume: off, cancel: off };
   const voice = fakeVoice(t);
   let clock = 10_000;
   const gate = new SpeechGate(undefined, () => clock);
@@ -40,7 +45,7 @@ async function setup(t: TestContext, blinkPause = false) {
   const answer = (text: string): IntentOption => ({ id: text, kind: "SPEAK", label: text, payload: { text }, source: "llm" });
   const asked: string[] = [];
   const orch = new Orchestrator({
-    gestures, transcriber: mic, tts: new BrowserSpeechSynthesizer(gate), desktop: null, profile: DEMO_PROFILE,
+    gestures, transcriber: mic, tts: new BrowserSpeechSynthesizer(gate), desktop: withListeningAction(inner, gate), profile: DEMO_PROFILE,
     generator: { generate: async (c) => (asked.push(c.transcript), [answer("Unas milanesas con puré"), answer("Algo liviano")]) },
     quickHelp: QUICK_HELP, frequent: FREQUENT, resetAfterMs: 5,
     toggleListening: () => { if (blinkToggles(gate.isMuted(), blinkPause)) gate.toggleMuted(); },
@@ -48,7 +53,7 @@ async function setup(t: TestContext, blinkPause = false) {
   await orch.start();
   t.after(() => orch.stop());
   return {
-    voice, gate, orch, asked,
+    voice, gate, orch, asked, ran,
     hear(text: string) {
       rec.onresult?.({ resultIndex: 0, results: { length: 1, 0: { isFinal: true, 0: { transcript: text } } } } as unknown as RecognitionResultEvent);
     },
@@ -150,4 +155,41 @@ test("pausa con parpadeo habilitada: solo en Escuchando, y en pausa la ayuda urg
   await s.phase("Speaking");
   assert.equal(s.voice.said.length, 2);
   assert.equal(s.gate.isMuted(), true);
+});
+
+test("la persona apaga y prende la escucha sola, con la mirada y confirmando", async (t) => {
+  const s = await setup(t);
+  const toggle = async (label: string) => {
+    s.gesture("RIGHT"); // Usar mi compu
+    await s.phase("Selecting");
+    assert.deepEqual(s.orch.state.options.map((o) => o.label), ["Poner música", label, "Noticias"]);
+    const before = s.gate.isMuted();
+    s.gesture("RIGHT");
+    assert.equal(s.gate.isMuted(), before, "mirarla no alcanza");
+    s.gesture("BLINK_LONG");
+    await s.phase("Listening");
+    assert.equal(s.gate.isMuted(), !before);
+    assert.equal(s.orch.state.mode, "home");
+  };
+
+  await toggle("Dejar de escuchar");
+  s.hear("¿Qué querés comer?");
+  assert.deepEqual(s.asked, [], "apagada, nada de lo que se oye entra");
+
+  await toggle("Volver a escuchar");
+  s.hear("¿Qué querés comer?");
+  await s.phase("Selecting");
+  assert.deepEqual(s.ran, [], "no pasa por el servidor");
+});
+
+test("escucha apagada con la mirada: un parpadeo largo en el inicio la vuelve a prender", async (t) => {
+  const s = await setup(t);
+  s.gesture("RIGHT");
+  await s.phase("Selecting");
+  s.gesture("RIGHT");
+  s.gesture("BLINK_LONG");
+  await s.phase("Listening");
+  assert.equal(s.gate.isMuted(), true);
+  s.gesture("BLINK_LONG");
+  assert.equal(s.gate.isMuted(), false);
 });

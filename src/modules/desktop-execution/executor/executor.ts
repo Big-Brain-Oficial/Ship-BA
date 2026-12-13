@@ -36,6 +36,9 @@ const COUNTDOWN_FROM = 2;
 
 export const EXECUTOR_DEFAULTS = { countdownStepMs: 1_000, maxTaskMs: 20_000, maxSteps: 6, verifyTimeoutMs: 5_000, verifyPollMs: 400 };
 
+/** Espera (en sondeos) entre que aparece el proceso de una app y que muestra su ventana: unos 2,4 s. */
+const APP_WINDOW_POLLS = 6;
+
 class Cancelled extends Error {}
 class TaskFailure extends Error {
   constructor(
@@ -317,7 +320,26 @@ export class TaskExecutor {
   }
 
   private planDirect(act: DesktopAction): OpenPlan {
-    return { operation: describeOperation(act), open: () => this.deps.adapter.open(act.op), verifyWord: act.verifyWindow, decidedByProvider: false };
+    const plan: OpenPlan = { operation: describeOperation(act), open: () => this.deps.adapter.open(act.op), verifyWord: act.verifyWindow, decidedByProvider: false };
+    if (!act.returnToCommunicator) return plan;
+    const d = this.deps;
+    const name = (act.verifyProcess?.[d.adapter.platform as "darwin" | "win32" | "linux"] ?? act.id).toLowerCase();
+    return {
+      ...plan,
+      returnToCommunicator: true,
+      // La app tarda en mostrar su ventana: si se volviera antes, se pondría adelante después.
+      verifyFn: async () => {
+        const limit = Date.now() + (d.verifyTimeoutMs ?? EXECUTOR_DEFAULTS.verifyTimeoutMs);
+        for (;;) {
+          const found = (await d.adapter.runningApps()).some((a) => a.toLowerCase().includes(name));
+          if (found || Date.now() >= limit) {
+            if (found) await sleep((d.verifyPollMs ?? EXECUTOR_DEFAULTS.verifyPollMs) * APP_WINDOW_POLLS);
+            return { verified: found, detail: found ? `${act.label}: abierta` : `${act.label}: no aparece entre las apps abiertas` };
+          }
+          await sleep(d.verifyPollMs ?? EXECUTOR_DEFAULTS.verifyPollMs);
+        }
+      },
+    };
   }
 
   /** Observa los álbumes, le pregunta a Jev cuál y valida la respuesta contra lo observado. */

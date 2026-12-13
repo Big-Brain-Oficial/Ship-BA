@@ -33,6 +33,8 @@ export interface DesktopAction {
   requires?: "media";
   /** Arranca algo que suena: habilita las acciones con requires "media". */
   startsMedia?: boolean;
+  /** Después de abrir, la pantalla vuelve sola al comunicador (si no, la app nueva lo tapa). */
+  returnToCommunicator?: boolean;
   /** La persona termina la actividad sola, sin mouse ni teclado. Las que no, solo abren una app. */
   completes?: boolean;
 }
@@ -49,14 +51,14 @@ export interface DesktopProfile {
   music: { root: string; playlist: string };
   news: { topic: string };
   /** Lanzadores: abren una app y nada más. Se conservan por compatibilidad, no son protagonistas. */
-  launchers: { whatsapp: boolean; youtube: boolean; notes: boolean; calculator: boolean };
+  launchers: { whatsapp: boolean; youtube: boolean; spotify: boolean; notes: boolean; calculator: boolean };
 }
 
 export const DEFAULT_PROFILE: DesktopProfile = {
   photos: { enabled: PHOTOS_ENABLED, root: "data/demo-fotos" },
   music: { root: "data/demo-musica", playlist: "lista.m3u" },
   news: { topic: "noticias de hoy" },
-  launchers: { whatsapp: true, youtube: true, notes: true, calculator: true },
+  launchers: { whatsapp: true, youtube: true, spotify: true, notes: true, calculator: true },
 };
 
 const PHOTOS_QUESTION = "¿Qué álbum de fotos quiere ver la persona?";
@@ -68,6 +70,9 @@ export const PHOTOS_ACTION: DesktopAction = {
   op: { kind: "pick_folder", root: DEFAULT_PROFILE.photos.root, question: PHOTOS_QUESTION },
   priority: 0.6,
 };
+
+/** Único URI de aplicación permitido: en Windows, Spotify de la tienda no tiene un .exe que abrir por nombre. */
+export const SPOTIFY_URI = "spotify:";
 
 /** Arma el catálogo a partir del perfil. Pura: también se usa en el navegador y en tests. */
 export function buildCatalog(profile: DesktopProfile): DesktopAction[] {
@@ -113,6 +118,17 @@ export function buildCatalog(profile: DesktopProfile): DesktopAction[] {
       goal: "Abrir YouTube para ver videos",
       op: { kind: "open_url", url: "https://www.youtube.com" },
       verifyWindow: "YouTube",
+      startsMedia: true,
+      priority: 0.3,
+    },
+    // Abre Spotify y vuelve: después se maneja con "Pausar o seguir", "Siguiente tema" y el volumen.
+    l.spotify && {
+      id: "spotify",
+      label: "Abrir Spotify",
+      goal: "Abrir Spotify para escuchar música",
+      op: { kind: "open_app", app: { darwin: "Spotify", win32: SPOTIFY_URI, linux: "spotify" } },
+      verifyProcess: { darwin: "Spotify", win32: "Spotify.exe", linux: "spotify" },
+      returnToCommunicator: true,
       startsMedia: true,
       priority: 0.3,
     },
