@@ -45,6 +45,7 @@ const server = createServer(async (req, res) => {
   sendJson(res, 404, { error: "No existe" });
 });
 
-server.listen(env.port, () => {
-  console.log(`[api] http://localhost:${env.port}  ·  llm=${env.llm.provider} tts=${env.tts.provider} decision=${desktop.provider.kind} desktop=${env.desktop.enabled ? (env.desktop.dryRun ? "dry_run" : "real") : "off"}`);
+// Solo esta máquina: nadie del wifi puede pedir acciones de escritorio ni usar las claves.
+server.listen(env.port, "127.0.0.1", () => {
+  console.log(`[api] http://127.0.0.1:${env.port}  ·  llm=${env.llm.provider} tts=${env.tts.provider} decision=${desktop.provider.kind} desktop=${env.desktop.enabled ? (env.desktop.dryRun ? "dry_run" : "real") : "off"}`);
 });

@@ -33,6 +33,17 @@ export interface DesktopAction {
   startsMedia?: boolean;
 }
 
+/** "Ver fotos" queda fuera de la demo: las imágenes de data/demo-fotos son de relleno. Pasar a true para volver a mostrarla. */
+export const PHOTOS_ENABLED: boolean = false;
+
+export const PHOTOS_ACTION: DesktopAction = {
+  id: "photos",
+  label: "Ver fotos",
+  goal: "Ver las fotos de un viaje o de la familia",
+  op: { kind: "pick_folder", root: "data/demo-fotos", question: "¿Qué álbum de fotos quiere ver la persona?" },
+  priority: 0.6,
+};
+
 export const DESKTOP_CATALOG: readonly DesktopAction[] = [
   {
     id: "whatsapp",
@@ -73,13 +84,7 @@ export const DESKTOP_CATALOG: readonly DesktopAction[] = [
   { id: "media-next", label: "Siguiente tema", goal: "Pasar al siguiente tema o video", op: { kind: "media_key", key: "next" }, priority: 0.45, requires: "media" },
   { id: "media-volume-down", label: "Bajar el volumen", goal: "Bajar el volumen de la compu", op: { kind: "media_key", key: "volume_down" }, priority: 0.4, requires: "media" },
   { id: "media-volume-up", label: "Subir el volumen", goal: "Subir el volumen de la compu", op: { kind: "media_key", key: "volume_up" }, priority: 0.35, requires: "media" },
-  {
-    id: "photos",
-    label: "Ver fotos",
-    goal: "Ver las fotos de un viaje o de la familia",
-    op: { kind: "pick_folder", root: "data/demo-fotos", question: "¿Qué álbum de fotos quiere ver la persona?" },
-    priority: 0.6,
-  },
+  ...(PHOTOS_ENABLED ? [PHOTOS_ACTION] : []),
   {
     id: "notes",
     label: "Escribir una nota",

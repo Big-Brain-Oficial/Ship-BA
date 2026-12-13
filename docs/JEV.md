@@ -7,7 +7,7 @@ Qué está verificado, qué falta y cómo se prueba. Si algo no coincide con el 
 La persona decide **qué** quiere con los ojos. Jev decide **cómo** y **qué mostrar primero**, para que haga falta menos gestos:
 
 1. **Ordena las acciones** (`/api/actions/options`): con 2 opciones visibles, cada "otras" cuesta gestos. Jev suma su probabilidad al historial.
-2. **Concreta la intención** cuando la tarea no trae `actionId`: elige del catálogo con `choice`. Con confianza baja no ejecuta (`LOW_CONFIDENCE`).
+2. **No reemplaza acciones**: un `actionId` fuera del catálogo se rechaza con `NOT_ALLOWED`, sin consultar a Jev.
 3. **Segunda opinión de seguridad** con `noul`. El catálogo es la regla dura.
 
 ## API (verificado en docs.typesafe.ai/api)
@@ -46,7 +46,7 @@ En el servidor cada llamada también queda en el log: `[jev] choice 142 ms`.
 
 ## Tarea "Ver fotos": donde Jev decide de verdad
 
-`actionId: "photos"` sigue el ciclo **observar → Jev elige → validar → abrir → verificar**:
+**Apagada en la demo:** `PHOTOS_ENABLED = false` en `catalog.ts`, porque las imágenes son de relleno. Con el flag en `true`, `actionId: "photos"` sigue el ciclo **observar → Jev elige → validar → abrir → verificar**:
 
 1. Lista las subcarpetas de `data/demo-fotos/` (solo lectura, dentro del repo, sin `..` ni rutas absolutas).
 2. Jev `choice` con esas carpetas como criterios y el `goal` de la tarea como estado.
@@ -78,8 +78,9 @@ Criterio: al terminar, ¿la persona consiguió algo que antes tenía que pedirle
 ## Ejecutor (C3)
 
 - Checkpoint de pausa y cancelación **después de cada consulta a Jev**: ↑ mientras Jev piensa no abre nada.
+- Cuenta regresiva de 2 s antes de abrir ("Abriendo en 2…", "Abriendo en 1…"), con checkpoint en cada segundo: ↑ durante la cuenta no abre nada. Las teclas multimedia no la usan: se deshacen con la misma tecla.
 - Límite de tiempo activo por tarea: 20 s (`TIMEOUT`). Las pausas (cara tapada) no cuentan.
-- Si Jev no responde y la acción vino del catálogo, se ejecuta igual y la traza lo dice. Si la acción la eligió Jev, falla (`PROVIDER_ERROR`): no se adivina.
+- Si Jev no responde, la acción del catálogo se ejecuta igual y la traza lo dice. Si Jev tenía que elegir el álbum, falla (`PROVIDER_ERROR`): no se adivina.
 
 ## Pendientes y avisos para el equipo
 

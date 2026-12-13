@@ -82,7 +82,7 @@ Depende de: nadie. Entrega a: Integrante 4 (`ExecutionEvent` por SSE, opciones d
 | # | Prioridad | Tarea | Criterio de aceptación |
 | --- | --- | --- | --- |
 | C1 | P0 | Clave de TypeSafe y `DECISION_PROVIDER=jev` | `choose` y `yesNo` responden en la notebook; latencia anotada en el log |
-| C2 | P0 | Elegir el sistema operativo de la notebook que presenta y una tarea real | Con `DESKTOP_DRY_RUN=false`, "Poner música" abre Spotify Web en menos de 3 s, 5 de 5 veces |
+| C2 | P0 | Elegir el sistema operativo de la notebook que presenta y una tarea real | Con `DESKTOP_DRY_RUN=false`, "Poner música" abre Spotify Web en menos de 3 s después de la cuenta regresiva de 2 s, 5 de 5 veces |
 | C3 | P0 | Cancelar y pausar con la tarea real | ↑ antes de abrir no abre nada; tapar la cara pausa y el parpadeo largo reanuda |
 | C4 | P0 | Paso de verificación que funcione en ese sistema operativo | `result.verified` correcto para una app (Notas o Calculadora) |
 | C5 | P1 | `scripts/seed-history.ts` con historial de ejemplo para la demo | El panel muestra "usada N veces" y "suele usarla a esta hora" |
@@ -93,12 +93,12 @@ Depende de: nadie. Entrega a: Integrante 4 (`ExecutionEvent` por SSE, opciones d
 
 - [ ] **C1**: no hay clave de TypeSafe, todo corre con decisión **mock**. Con la clave: `npx tsx src/modules/desktop-execution/providers/jev-probe.ts 5` y anotar latencias en `docs/JEV.md`.
 - [ ] **C2**: "Poner música" abrió 5 de 5 en su Windows 11. Falta repetirlo en la notebook que presenta, con `DESKTOP_DRY_RUN=false` y Spotify con sesión iniciada.
-- [ ] **C3**: pausa y cancelación verificadas en modo simulado, también por HTTP. Falta con la tarea real: ↑ solo evita la apertura si llega antes del paso "Abrir".
+- [ ] **C3**: pausa y cancelación verificadas en modo simulado. Hay cuenta regresiva de 2 s antes de abrir y ↑ en ese tiempo no abre nada. Falta probarlo con la tarea real.
 - [ ] **C4**: verificación por ventana o proceso hecha. Falta probarla en la notebook que presenta.
 - [ ] **C5**: crear `scripts/seed-history.ts` (no existe).
 - [ ] **C6**: Jev suma hora y últimas acciones; falta sumar la última pregunta y ver "Jev 0.xx" con la clave real.
 - [ ] **C7**: sin empezar.
-- [ ] **Ver fotos**: reemplazar los degradés de `data/demo-fotos/` por fotos reales, con permiso de quienes aparecen.
+- [ ] **Ver fotos**: fuera del catálogo de la demo (`PHOTOS_ENABLED = false` en `catalog.ts`). Para volver a mostrarla hacen falta fotos reales, con permiso de quienes aparecen.
 
 ## Integrante 4 · Product Core · `feat/product-core`
 
@@ -118,7 +118,7 @@ Depende de: todos (con mocks hasta que lleguen). Es quien integra y presenta.
 
 - [ ] **D1**: el tag `contracts-v1` existe; falta que los 4 confirmen en el grupo.
 - [ ] **D2**: las 5 ramas están integradas en `main`. Falta la integración final de las 17:15 con los arreglos que suban.
-- [ ] **Antes de poner `DESKTOP_DRY_RUN=false`**: `server/index.ts` escucha en toda la red y no en `127.0.0.1`; alguien en el mismo wifi podría pedir acciones del catálogo. Limitarlo a la máquina local. Sumar `DESKTOP_BROWSER` a `.env.example`.
+- [ ] Sumar `DESKTOP_BROWSER` (navegador para abrir las acciones, por defecto `chrome`) a `.env.example`.
 - [ ] **D3, para cerrar**: comprobar en el proyector que se lee desde 4 metros.
 - [ ] **D5**: `DEMO.md` y `PITCH.md` están en `main`. Faltan los 3 ensayos y el video de respaldo.
 - [ ] **D7**: anillo, ayuda rápida y portada del pitch en `main`; falta la revisión final en el proyector.

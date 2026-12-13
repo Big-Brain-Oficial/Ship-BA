@@ -27,6 +27,7 @@ function build() {
     enabled: true,
     minConfidence: 0.7,
     stepDelayMs: 20,
+    countdownStepMs: 5,
   });
   const orch = new Orchestrator({
     gestures,

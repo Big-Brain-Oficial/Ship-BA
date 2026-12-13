@@ -89,7 +89,7 @@ Jev es el modelo System One de TypeSafe: recibe un **estado** y **preguntas tipa
 Dónde se usa:
 
 1. **Motor de elección** (`/api/actions/options`): `rankActions` ordena el catálogo por frecuencia, recencia y hora del día del historial; Jev, si está activo, suma su probabilidad según el contexto. Sin Jev el motor sigue andando.
-2. **Objetivo libre → acción**: si la tarea no trae un `actionId` del catálogo, Jev elige con `choice`. Con confianza menor a `JEV_MIN_CONFIDENCE`, no se ejecuta (`LOW_CONFIDENCE`).
+2. **Fuera del catálogo**: si el `actionId` no está en el catálogo, la tarea falla con `NOT_ALLOWED`. Jev no elige otra acción en su lugar.
 3. **Filtro de seguridad**: antes de abrir algo, `noul` sobre "local, acotada, reversible y coincide con lo confirmado". El catálogo es la regla dura; Jev es la segunda opinión.
 
 El controlador del escritorio (`adapters/desktop-adapter.ts`) no sabe nada de Jev: abre URLs y aplicaciones con `execFile` (sin shell) y lista apps abiertas para verificar.

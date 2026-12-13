@@ -1,5 +1,5 @@
 // Módulo C · SOLO SERVIDOR · Ejecutor de tareas. Dueño: Integrante 3.
-// Flujo: catálogo → (Jev elige si hace falta) → filtro de seguridad (Jev) → pasos con puntos de control → verificación → historial.
+// Flujo: catálogo → filtro de seguridad (Jev) → cuenta regresiva → pasos con puntos de control → verificación → historial.
 // Reglas duras: solo acciones del catálogo; pausa/cancelación respetadas entre pasos y después de cada consulta a Jev;
 // límite de tiempo activo por tarea (las pausas no cuentan); nada sin tarea confirmada.
 
@@ -19,6 +19,8 @@ export interface ExecutorDeps {
   minConfidence: number;
   /** Pausa entre pasos para que el progreso se vea en la demo. 0 en tests. */
   stepDelayMs?: number;
+  /** Duración de cada número de la cuenta regresiva antes de abrir. Default 1 s. */
+  countdownStepMs?: number;
   /** Tiempo activo máximo por tarea, sin contar pausas. Default 20 s. */
   maxTaskMs?: number;
   /** Pasos máximos de ejecución por tarea. Default 6. */
@@ -29,7 +31,10 @@ export interface ExecutorDeps {
   verifyPollMs?: number;
 }
 
-export const EXECUTOR_DEFAULTS = { maxTaskMs: 20_000, maxSteps: 6, verifyTimeoutMs: 5_000, verifyPollMs: 400 };
+/** Segundos de aviso antes de abrir algo: da tiempo a cancelar con ↑. */
+const COUNTDOWN_FROM = 2;
+
+export const EXECUTOR_DEFAULTS = { countdownStepMs: 1_000, maxTaskMs: 20_000, maxSteps: 6, verifyTimeoutMs: 5_000, verifyPollMs: 400 };
 
 class Cancelled extends Error {}
 class TaskFailure extends Error {
@@ -142,26 +147,10 @@ export class TaskExecutor {
     try {
       if (!d.enabled) throw new TaskFailure("DISABLED", "El módulo de escritorio está apagado");
 
-      // 1. Resolver la acción: por id del catálogo, o que Jev la elija a partir del objetivo.
-      this.emit(rec, { status: "PLANNING", message: "Eligiendo la acción", progress: 0.1 });
-      let action = d.catalog.find((a) => a.id === task.actionId);
-      const chosenByProvider = !action;
-      if (!action) {
-        const criteria = Object.fromEntries(d.catalog.map((a) => [a.id, a.goal]));
-        const instructions = "¿Cuál de estas acciones cumple el objetivo de la persona?";
-        const decision = await this.ask(rec, () => d.provider.choose({ goal: task.goal }, instructions, criteria));
-        await this.checkpoint(rec);
-        this.emit(rec, {
-          status: "PLANNING",
-          message: `Acción elegida: ${decision.answer}`,
-          progress: 0.2,
-          decision: { provider: d.provider.kind, question: instructions, answer: decision.answer, confidence: decision.confidence },
-        });
-        if (decision.confidence < d.minConfidence) throw new TaskFailure("LOW_CONFIDENCE", "No estoy seguro de qué acción querés");
-        action = d.catalog.find((a) => a.id === decision.answer);
-      }
-      if (!action) throw new TaskFailure("NOT_ALLOWED", "La acción no está en el catálogo permitido");
-      const act = action;
+      // 1. La acción tiene que estar en el catálogo. Nadie elige otra en su lugar.
+      const act = d.catalog.find((a) => a.id === task.actionId);
+      if (!act) throw new TaskFailure("NOT_ALLOWED", "La acción no está en el catálogo permitido");
+      this.emit(rec, { status: "PLANNING", message: "Preparando la acción", progress: 0.1 });
 
       // 2. Planear qué se abre. En "pick_folder": observar → Jev elige → validar contra lo observado.
       const plan =
@@ -184,8 +173,8 @@ export class TaskExecutor {
         );
       } catch (err) {
         // Si Jev no responde y la acción vino del catálogo, sigue: el catálogo es la regla dura.
-        // Si Jev eligió la acción o el destino, no se adivina: falla.
-        if (chosenByProvider || plan.decidedByProvider || !(err instanceof TaskFailure) || err.code !== "PROVIDER_ERROR") throw err;
+        // Si Jev eligió el destino (álbum), no se adivina: falla.
+        if (plan.decidedByProvider || !(err instanceof TaskFailure) || err.code !== "PROVIDER_ERROR") throw err;
       }
       await this.checkpoint(rec);
       if (plan.skipProvider) {
@@ -210,6 +199,15 @@ export class TaskExecutor {
       ];
       const maxSteps = d.maxSteps ?? EXECUTOR_DEFAULTS.maxSteps;
       if (steps.length > maxSteps) throw new TaskFailure("NOT_ALLOWED", "La tarea supera el límite de pasos");
+
+      // Cuenta regresiva solo si se abre algo: una tecla multimedia se deshace con la misma tecla.
+      if (act.op.kind !== "media_key") {
+        for (let n = COUNTDOWN_FROM; n > 0; n--) {
+          await this.checkpoint(rec);
+          this.emit(rec, { status: "RUNNING", message: `Abriendo en ${n}…`, progress: 0.35 });
+          await sleep(d.countdownStepMs ?? EXECUTOR_DEFAULTS.countdownStepMs);
+        }
+      }
 
       let result: StepResult = { verified: true };
       for (const [i, step] of steps.entries()) {

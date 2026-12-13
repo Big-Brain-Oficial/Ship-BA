@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ExecutionEvent } from "../src/contracts/index.ts";
 import { TaskExecutor } from "../src/modules/desktop-execution/executor/executor.ts";
-import { DESKTOP_CATALOG } from "../src/modules/desktop-execution/catalog.ts";
+import { DESKTOP_CATALOG, PHOTOS_ACTION, PHOTOS_ENABLED } from "../src/modules/desktop-execution/catalog.ts";
 import { MockDecisionProvider } from "../src/modules/desktop-execution/providers/mock-provider.ts";
 import { DryRunDesktopAdapter } from "../src/modules/desktop-execution/adapters/desktop-adapter.ts";
 import { InMemoryHistoryStore } from "../src/modules/desktop-execution/executor/history-store.ts";
@@ -25,6 +25,7 @@ function setup(opts: { confidence?: number; safe?: number; enabled?: boolean; st
     enabled: opts.enabled ?? true,
     minConfidence: 0.7,
     stepDelayMs: opts.stepDelayMs ?? 0,
+    countdownStepMs: 0,
   });
   return { executor, adapter, history };
 }
@@ -48,13 +49,53 @@ test("acción del catálogo: termina SUCCEEDED, verifica y queda en el historial
   assert.equal(history.entries[0]?.outcome, "SUCCEEDED");
 });
 
-test("objetivo sin id: el proveedor elige; con poca confianza no ejecuta", async () => {
-  const { executor, adapter } = setup({ confidence: 0.4 });
-  executor.start({ ...task("desconocida"), goal: "quiero ver videos en YouTube" });
+test("fuera del catálogo: NOT_ALLOWED, sin consultar al proveedor ni abrir otra cosa", async () => {
+  let asked = 0;
+  const count = <V>(v: V) => () => (asked++, Promise.resolve(v));
+  const provider = new ScriptedProvider({ choose: count({ answer: "whatsapp", confidence: 0.99, probabilities: {} }), yesNo: count(0.99) });
+  const { executor, adapter } = setupWith(provider);
+  executor.start({ ...task("borrar todos los archivos"), goal: "borrar todos los archivos" });
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "FAILED");
-  assert.equal(events.at(-1)?.error?.code, "LOW_CONFIDENCE");
+  assert.equal(events.at(-1)?.error?.code, "NOT_ALLOWED");
+  assert.equal(asked, 0);
   assert.equal(adapter.opened.length, 0);
+});
+
+test("cuenta regresiva: avisa 2 y 1 antes de abrir", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 20 });
+  executor.start(task("music"));
+  const openedAt: [string, number][] = [];
+  executor.subscribe("t1", (e) => e.status === "RUNNING" && openedAt.push([e.message, adapter.opened.length]));
+  await waitFor(() => executor.status("t1") === "SUCCEEDED");
+  assert.deepEqual(openedAt.slice(0, 3), [["Abriendo en 2…", 0], ["Abriendo en 1…", 0], ["Abrir https://open.spotify.com", 0]]);
+  assert.equal(adapter.opened.length, 1);
+});
+
+for (const n of [2, 1]) {
+  test(`cancelar durante la cuenta ("Abriendo en ${n}…") no abre nada`, async () => {
+    const { executor, adapter, history } = setupWith(new ScriptedProvider(), { countdownStepMs: 30 });
+    executor.start(task("music"));
+    const events = collect(executor, "t1");
+    await waitFor(() => events.at(-1)?.message === `Abriendo en ${n}…`);
+    assert.ok(executor.cancel("t1"));
+    await waitFor(() => events.at(-1)?.status === "CANCELLED");
+    assert.equal(adapter.opened.length, 0);
+    assert.equal(history.entries[0]?.outcome, "CANCELLED");
+  });
+}
+
+test("pausar durante la cuenta: no abre hasta reanudar", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 20 });
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.message === "Abriendo en 1…");
+  assert.ok(executor.pause("t1"));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(adapter.opened.length, 0);
+  assert.ok(executor.resume("t1"));
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(adapter.opened.length, 1);
 });
 
 test("el filtro de seguridad puede frenar la acción", async () => {
@@ -111,13 +152,14 @@ class ScriptedProvider implements DecisionProvider {
 function setupWith(provider: DecisionProvider, extra: Partial<ExecutorDeps> = {}, adapter = new DryRunDesktopAdapter("win32")) {
   const history = new InMemoryHistoryStore();
   const executor = new TaskExecutor({
-    catalog: DESKTOP_CATALOG,
+    catalog: [...DESKTOP_CATALOG, PHOTOS_ACTION],
     provider,
     adapter,
     history,
     enabled: true,
     minConfidence: 0.7,
     stepDelayMs: 0,
+    countdownStepMs: 0,
     verifyPollMs: 5,
     ...extra,
   });
@@ -227,31 +269,6 @@ test("Jev no responde y la acción es del catálogo: se ejecuta igual y se avisa
   assert.equal(adapter.opened.length, 1);
   assert.ok(events.some((e) => e.message.includes("Jev no respondió")));
   assert.ok(!events.some((e) => e.decision?.question.includes("reversible")));
-});
-
-test("Jev eligió la acción y después no responde: falla, no adivina", async () => {
-  const { executor, adapter } = setupWith(
-    new ScriptedProvider({
-      choose: () => Promise.resolve({ answer: "youtube", confidence: 0.9, probabilities: {} }),
-      yesNo: () => Promise.reject(new Error("HTTP 503")),
-    }),
-  );
-  executor.start({ ...task("desconocida"), goal: "quiero ver videos" });
-  const events = collect(executor, "t1");
-  await waitFor(() => events.at(-1)?.status === "FAILED");
-  assert.equal(events.at(-1)?.error?.code, "PROVIDER_ERROR");
-  assert.equal(adapter.opened.length, 0);
-});
-
-test("Jev elige una acción fuera del catálogo: NOT_ALLOWED", async () => {
-  const { executor, adapter } = setupWith(
-    new ScriptedProvider({ choose: () => Promise.resolve({ answer: "borrar-todo", confidence: 0.99, probabilities: {} }) }),
-  );
-  executor.start({ ...task("desconocida"), goal: "algo" });
-  const events = collect(executor, "t1");
-  await waitFor(() => events.at(-1)?.status === "FAILED");
-  assert.equal(events.at(-1)?.error?.code, "NOT_ALLOWED");
-  assert.equal(adapter.opened.length, 0);
 });
 
 test("límite de tiempo: si Jev se cuelga, TIMEOUT sin abrir nada", async () => {
@@ -391,6 +408,10 @@ test("win32: abrir carpeta pasa la ruta por variable de entorno", () => {
   assert.equal(cmd.env?.SHIPBA_KIND, "path");
   assert.equal(cmd.env?.SHIPBA_TARGET, "C:\\repo\\data\\demo-fotos\\mar del plata");
   assert.ok(cmd.args.every((a) => !a.includes("mar del plata")));
+});
+
+test("\"Ver fotos\" solo está en el catálogo si se prende su flag", () => {
+  assert.equal(DESKTOP_CATALOG.some((a) => a.id === "photos"), PHOTOS_ENABLED);
 });
 
 test("el repo trae los álbumes de demo que usa el catálogo", async () => {

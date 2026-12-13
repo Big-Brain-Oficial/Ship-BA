@@ -59,7 +59,7 @@ Agregar un campo **opcional** es barato. Renombrar o borrar, no: evitarlo despu�
 
 ### `DesktopTask` (D → C)
 
-`{ taskId, intentId, actionId, goal, requestedAt }`. `actionId` tiene que existir en el catálogo; si no, Jev intenta elegir a partir de `goal`.
+`{ taskId, intentId, actionId, goal, requestedAt }`. `actionId` tiene que existir en el catálogo; si no, la tarea falla con `NOT_ALLOWED`.
 
 ### `ExecutionEvent` (C → D, por SSE)
 
