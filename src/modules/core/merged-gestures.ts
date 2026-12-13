@@ -3,23 +3,40 @@
 // Si la cámara no arranca, no se cae la app: queda el respaldo.
 
 import type { EyeTrackingEvent, GestureSource } from "../../contracts/index.ts";
+import type { MediaPipeGestureSource } from "../eye-tracking/mediapipe-source.ts";
+import type { Thresholds } from "../eye-tracking/index.ts";
 
 type Progress = { gesture: import("../../contracts/index.ts").Gesture | null; value: number };
+/** Señales por cuadro y umbrales: los define eye-tracking; acá solo se reenvían. */
+type FeaturesListener = Parameters<MediaPipeGestureSource["onFeatures"]>[0];
+type Primary = GestureSource & {
+  progress?: (now: number) => Progress;
+  onFeatures?: (listener: FeaturesListener) => () => void;
+  setThresholds?: (t: Thresholds) => void;
+};
 
 export class MergedGestureSource implements GestureSource {
   readonly kind: GestureSource["kind"];
   /** Último error al arrancar la fuente principal (null si anduvo). */
   primaryError: Error | null = null;
-  /** Solo existe si la principal lo expone (A5): así useGestureProgress no sondea en vano. */
-  readonly progress?: (now: number) => Progress;
+  // Opcionales que solo existen si la principal los tiene. Con `declare` no se crea el campo:
+  // así `"onFeatures" in gestures` (App.tsx, tecla C) sigue siendo false sin cámara.
+  /** A5: anillo de progreso. */
+  declare readonly progress?: (now: number) => Progress;
+  /** Calibración: señales por cuadro. */
+  declare readonly onFeatures?: (listener: FeaturesListener) => () => void;
+  /** Calibración: umbrales nuevos sin recargar. */
+  declare readonly setThresholds?: (t: Thresholds) => void;
 
   constructor(
-    readonly primary: GestureSource,
+    readonly primary: Primary,
     readonly backup: GestureSource,
   ) {
     this.kind = primary.kind;
-    const p = primary as unknown as { progress?: (now: number) => Progress };
+    const p = primary;
     if (typeof p.progress === "function") this.progress = (now) => p.progress!(now);
+    if (typeof p.onFeatures === "function") this.onFeatures = (l) => p.onFeatures!(l);
+    if (typeof p.setThresholds === "function") this.setThresholds = (t) => p.setThresholds!(t);
   }
 
   /** Para CameraPreview (la busca por nombre). */
