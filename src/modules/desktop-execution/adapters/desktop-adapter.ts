@@ -10,6 +10,9 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { DesktopOperation, MediaKey, OsMap } from "../catalog.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { mergeTrackInfo, type TrackInfo } from "../media-library.ts";
 
 const run = promisify(execFile);
 
@@ -42,6 +45,29 @@ export interface DesktopAdapter {
   focusWindow(title: string): Promise<boolean>;
   /** Nombres (sin extensión) de las pistas de audio de `root`: así se reconoce la música propia al verificar. */
   listTracks(root: string): Promise<string[]>;
+  /** Pistas de `root` con título y descripción (musica.json): los candidatos entre los que elige Jev. */
+  listTrackInfo(root: string): Promise<TrackInfo[]>;
+}
+
+async function readTrackInfo(base: string, root: string): Promise<TrackInfo[]> {
+  let dir: string;
+  let files: string[];
+  try {
+    dir = resolveInside(base, root);
+    files = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => e.name);
+  } catch {
+    return [];
+  }
+  let meta: unknown = null;
+  const metaFile = join(dir, "musica.json");
+  if (existsSync(metaFile)) {
+    try {
+      meta = JSON.parse(readFileSync(metaFile, "utf8"));
+    } catch {
+      console.warn("[desktop] musica.json ilegible: uso los nombres de archivo");
+    }
+  }
+  return mergeTrackInfo(files, meta);
 }
 
 const AUDIO = /\.(wav|mp3|m4a|flac|ogg|wma)$/i;
@@ -355,6 +381,10 @@ export class NodeDesktopAdapter implements DesktopAdapter {
     return listTrackNames(this.opts.filesRoot ?? REPO_ROOT, root);
   }
 
+  listTrackInfo(root: string): Promise<TrackInfo[]> {
+    return readTrackInfo(this.opts.filesRoot ?? REPO_ROOT, root);
+  }
+
   async focusWindow(title: string): Promise<boolean> {
     if (this.platform !== "win32") return false;
     try {
@@ -425,8 +455,9 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
     const path = resolveMedia(this.opts.filesRoot ?? REPO_ROOT, root, file);
     this.played.push(file);
     // Como el reproductor de Windows: el título es el nombre de la primera pista de la carpeta.
-    const first = (await this.listTracks(root)).sort()[0] ?? file;
-    this.simulatedMedia = { status: "Playing", title: first };
+    // Pista suelta: su nombre. Playlist: la primera pista de la carpeta.
+    const title = AUDIO.test(file) ? file.replace(AUDIO, "") : ((await this.listTracks(root)).sort()[0] ?? file);
+    this.simulatedMedia = { status: "Playing", title };
     console.log("[desktop:dry-run] reproduciría", path);
   }
 
@@ -436,6 +467,10 @@ export class DryRunDesktopAdapter implements DesktopAdapter {
 
   listTracks(root: string): Promise<string[]> {
     return listTrackNames(this.opts.filesRoot ?? REPO_ROOT, root);
+  }
+
+  listTrackInfo(root: string): Promise<TrackInfo[]> {
+    return readTrackInfo(this.opts.filesRoot ?? REPO_ROOT, root);
   }
 
   async focusWindow(title: string): Promise<boolean> {

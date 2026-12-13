@@ -6,7 +6,8 @@
 import type { DesktopTask, ExecutionErrorCode, ExecutionEvent, ExecutionStatus } from "../../../contracts/index.ts";
 import { TERMINAL_STATUSES } from "../../../contracts/index.ts";
 import { describeOperation, type DesktopAction, type DesktopOperation } from "../catalog.ts";
-import type { DecisionProvider } from "../providers/decision-provider.ts";
+import type { ChoiceDecision, DecisionProvider } from "../providers/decision-provider.ts";
+import type { TrackInfo } from "../media-library.ts";
 import { COMMUNICATOR_TITLE, type DesktopAdapter } from "../adapters/desktop-adapter.ts";
 import type { HistoryStore } from "./history-store.ts";
 
@@ -158,7 +159,7 @@ export class TaskExecutor {
 
       // 2. Planear qué se abre. En "pick_folder": observar → Jev elige → validar contra lo observado.
       const plan =
-        act.op.kind === "pick_folder" ? await this.planFolder(rec, act.op) : act.op.kind === "media_key" ? this.planMedia(act.op) : act.op.kind === "play_media" ? this.planPlay(act.op) : this.planDirect(act);
+        act.op.kind === "pick_folder" ? await this.planFolder(rec, act.op) : act.op.kind === "media_key" ? this.planMedia(act.op) : act.op.kind === "play_media" ? await this.planPlay(rec, act, act.op) : this.planDirect(act);
       const operation = plan.operation;
 
       // Foto de las ventanas antes de abrir: arranca en paralelo con Jev y se espera antes de abrir
@@ -282,35 +283,86 @@ export class TaskExecutor {
     };
   }
 
-  /** Música local: reproducir, comprobar que suena de verdad y volver al comunicador. */
-  private planPlay(op: Extract<DesktopOperation, { kind: "play_media" }>): OpenPlan {
-    const a = this.deps.adapter;
+  /**
+   * Música local. Con un objetivo concreto ("algo tranquilo"), Jev elige la pista entre las que hay en la carpeta;
+   * se valida contra lo observado y se verifica que suene ESA. Si Jev duda o no responde, no elige al azar:
+   * suena la lista completa, que es la acción que la persona confirmó. Después vuelve al comunicador.
+   */
+  private async planPlay(rec: TaskRecord, act: DesktopAction, op: Extract<DesktopOperation, { kind: "play_media" }>): Promise<OpenPlan> {
+    const d = this.deps;
+    const a = d.adapter;
+    let chosen: TrackInfo | null = null;
+    // Nunca atribuirle a Jev lo que decidió el mock de desarrollo.
+    const who = d.provider.kind === "jev" ? "Jev" : "La decisión simulada (mock)";
+    const specific = op.select && rec.task.goal.trim() !== "" && rec.task.goal.trim() !== act.goal;
+    if (specific) {
+      this.emit(rec, { status: "PLANNING", message: "Mirando qué música hay", progress: 0.15 });
+      const tracks = await this.withDeadline(rec, a.listTrackInfo(op.root));
+      await this.checkpoint(rec);
+      if (tracks.length >= 2) {
+        const question = "¿Qué música corresponde mejor a lo que pidió la persona?";
+        const criteria = Object.fromEntries(tracks.map((t) => [t.id, `${t.title}: ${t.description}`]));
+        let decision: ChoiceDecision | null = null;
+        try {
+          decision = await this.ask(rec, () => d.provider.choose({ goal: rec.task.goal }, question, criteria));
+        } catch (err) {
+          // Fallback determinista solo para la acción ya confirmada: la lista completa.
+          if (!(err instanceof TaskFailure) || err.code !== "PROVIDER_ERROR") throw err;
+        }
+        await this.checkpoint(rec);
+        if (!decision) {
+          this.emit(rec, { status: "PLANNING", message: `${who} no respondió: pongo la música que confirmaste (lista completa)`, progress: 0.25 });
+        } else {
+          const pick = tracks.find((t) => t.id === decision!.answer);
+          this.emit(rec, {
+            status: "PLANNING",
+            message: pick ? `${who} eligió: ${pick.title}` : `${who} respondió algo que no está entre las pistas`,
+            progress: 0.25,
+            decision: { provider: d.provider.kind, question, answer: pick?.title ?? decision.answer, confidence: decision.confidence },
+          });
+          if (!pick) throw new TaskFailure("NOT_ALLOWED", "Jev eligió algo que no está entre las pistas disponibles");
+          const second = runnerUp(decision, tracks.map((t) => t.id));
+          const top = decision.probabilities?.[pick.id] ?? decision.confidence;
+          if (decision.confidence >= d.minConfidence && top - second.score >= CLEAR_MARGIN) {
+            chosen = pick;
+          } else {
+            const other = tracks.find((t) => t.id === second.id)?.title ?? "otra";
+            this.emit(rec, { status: "PLANNING", message: `${who} no distinguió entre "${pick.title}" y "${other}": pongo la lista completa`, progress: 0.28 });
+          }
+        }
+      }
+    }
+
+    const file = chosen?.id ?? op.file;
     let before: { status: string; title: string } | null = null;
     return {
-      operation: "Poner la música",
+      operation: chosen ? `Poner "${chosen.title}"` : "Poner la música",
       open: async () => {
         before = await a.mediaState(); // foto previa: lo que ya sonaba no cuenta como éxito
-        await a.playMedia(op.root, op.file);
+        await a.playMedia(op.root, file);
       },
       decidedByProvider: false,
       returnToCommunicator: true,
-      // Abrir el reproductor no es reproducir: se espera "Playing" Y que lo que suena sea una pista
-      // de la carpeta configurada (si ya sonaba otra cosa, eso no cuenta como éxito).
+      // Abrir el reproductor no es reproducir: se espera "Playing" y que suene lo pedido.
       verifyFn: async () => {
         const tracks = new Set((await a.listTracks(op.root)).map((t) => t.toLowerCase()));
-        const limit = Date.now() + (this.deps.verifyTimeoutMs ?? EXECUTOR_DEFAULTS.verifyTimeoutMs);
+        const wanted = chosen ? new Set([chosen.name.toLowerCase(), chosen.title.toLowerCase()]) : null;
+        const limit = Date.now() + (d.verifyTimeoutMs ?? EXECUTOR_DEFAULTS.verifyTimeoutMs);
         for (;;) {
           const st = await a.mediaState();
-          // Cuenta si es una pista de la carpeta, o si empezó a sonar algo distinto de lo que sonaba antes
-          // (los MP3 con etiquetas informan el título de la etiqueta, no el nombre del archivo).
-          const isOurs = st?.status === "Playing" && tracks.has(st.title.trim().toLowerCase());
-          const isNew = st?.status === "Playing" && (!before || before.status !== "Playing" || before.title !== st.title);
-          if (isOurs || isNew) return { verified: true, detail: `Sonando: ${st!.title || "música de la carpeta"}` };
+          const title = st?.title.trim().toLowerCase() ?? "";
+          const playing = st?.status === "Playing";
+          if (playing && wanted?.has(title)) return { verified: true, detail: `Sonando la elegida por ${d.provider.kind === "jev" ? "Jev" : "el mock"}: ${chosen!.title}` };
+          if (playing && !wanted) {
+            // Lista completa: una pista de la carpeta, o algo que empezó a sonar ahora (MP3 con etiquetas).
+            const isNew = !before || before.status !== "Playing" || before.title !== st!.title;
+            if (tracks.has(title) || isNew) return { verified: true, detail: `Sonando: ${st!.title || "música de la carpeta"}` };
+          }
           if (Date.now() >= limit) {
-            if (st?.status === "Playing") return { verified: false, detail: `Suena algo, pero no se pudo confirmar que sea la música de la carpeta (${st.title || "sin título"})` };
+            if (playing) return { verified: false, detail: `Suena algo, pero no se pudo confirmar que sea lo pedido (${st!.title || "sin título"})` };
             return { verified: false, detail: st ? `El reproductor quedó en ${st.status}` : "No se detectó reproducción" };
           }
-          await sleep(this.deps.verifyPollMs ?? EXECUTOR_DEFAULTS.verifyPollMs);
+          await sleep(d.verifyPollMs ?? EXECUTOR_DEFAULTS.verifyPollMs);
         }
       },
     };
@@ -448,6 +500,19 @@ export class TaskExecutor {
     rec.events.push(ev);
     for (const l of rec.listeners) l(ev);
   }
+}
+
+/** Distancia mínima entre la elegida y la segunda para considerar clara la elección de Jev. */
+const CLEAR_MARGIN = 0.15;
+
+/** La segunda opción más probable según Jev (0 si no informó probabilidades). */
+function runnerUp(d: ChoiceDecision, ids: readonly string[]): { id: string | null; score: number } {
+  let best: { id: string | null; score: number } = { id: null, score: 0 };
+  for (const id of ids) {
+    const p = d.probabilities?.[id];
+    if (id !== d.answer && typeof p === "number" && p > best.score) best = { id, score: p };
+  }
+  return best;
 }
 
 const timeoutFailure = (): TaskFailure => new TaskFailure("TIMEOUT", "Tardó demasiado: la frené para que no quede colgada");

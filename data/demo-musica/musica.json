@@ -1,0 +1,19 @@
+{
+  "tracks": [
+    {
+      "file": "01-melodia-tranquila.wav",
+      "title": "Melodía tranquila",
+      "description": "Melodía suave y pausada, para relajarse, descansar o estar tranquilo"
+    },
+    {
+      "file": "02-ritmo-alegre.wav",
+      "title": "Ritmo alegre",
+      "description": "Ritmo rápido y animado, música energética, para levantar el ánimo"
+    },
+    {
+      "file": "03-paseo-lento.wav",
+      "title": "Paseo lento",
+      "description": "Tono grave y lento, nostálgico y reflexivo, para acompañar un recuerdo"
+    }
+  ]
+}

@@ -12,7 +12,13 @@ export type DesktopOperation =
   /** Tecla multimedia del sistema: actúa sobre lo que esté sonando sin sacarle el foco a la app de mirada. */
   | { kind: "media_key"; key: MediaKey }
   /** Reproducir un archivo o playlist local de una carpeta del perfil con el reproductor del sistema. */
-  | { kind: "play_media"; root: string; file: string };
+  | { kind: "play_media"; root: string; file: string; /** Jev elige la pista según el objetivo (si no, suena `file`). */ select?: boolean };
+
+/** Variante de una acción que se ofrece como opción propia: mismo actionId, otro objetivo en lenguaje natural. */
+export interface ActionIntent {
+  label: string;
+  goal: string;
+}
 
 export type MediaKey = "play_pause" | "next" | "previous" | "volume_up" | "volume_down" | "mute";
 
@@ -35,6 +41,8 @@ export interface DesktopAction {
   startsMedia?: boolean;
   /** La persona termina la actividad sola, sin mouse ni teclado. Las que no, solo abren una app. */
   completes?: boolean;
+  /** Si tiene variantes, se ofrecen ellas en lugar de la acción genérica (mismo actionId, otro goal). */
+  intents?: ActionIntent[];
 }
 
 /** "Ver fotos" queda fuera de la demo: las imágenes de data/demo-fotos son de relleno. Pasar a true para volver a mostrarla. */
@@ -46,7 +54,8 @@ export const PHOTOS_ENABLED: boolean = false;
  */
 export interface DesktopProfile {
   photos: { enabled: boolean; root: string };
-  music: { root: string; playlist: string };
+  /** intents: las opciones de música que ve la persona; Jev elige la pista que mejor corresponde a cada una. */
+  music: { root: string; playlist: string; intents: ActionIntent[] };
   news: { topic: string };
   /** Lanzadores: abren una app y nada más. Se conservan por compatibilidad, no son protagonistas. */
   launchers: { whatsapp: boolean; youtube: boolean; notes: boolean; calculator: boolean };
@@ -54,7 +63,14 @@ export interface DesktopProfile {
 
 export const DEFAULT_PROFILE: DesktopProfile = {
   photos: { enabled: PHOTOS_ENABLED, root: "data/demo-fotos" },
-  music: { root: "data/demo-musica", playlist: "lista.m3u" },
+  music: {
+    root: "data/demo-musica",
+    playlist: "lista.m3u",
+    intents: [
+      { label: "Música tranquila", goal: "Quiero escuchar algo tranquilo" },
+      { label: "Música con energía", goal: "Prefiero música más energética" },
+    ],
+  },
   news: { topic: "noticias de hoy" },
   launchers: { whatsapp: true, youtube: true, notes: true, calculator: true },
 };
@@ -79,7 +95,8 @@ export function buildCatalog(profile: DesktopProfile): DesktopAction[] {
       label: "Poner música",
       goal: "Escuchar música",
       // Local: suena sin iniciar sesión ni clics; después se controla con la mirada.
-      op: { kind: "play_media", root: profile.music.root, file: profile.music.playlist },
+      op: { kind: "play_media", root: profile.music.root, file: profile.music.playlist, select: true },
+      intents: profile.music.intents,
       startsMedia: true,
       completes: true,
       priority: 0.8,

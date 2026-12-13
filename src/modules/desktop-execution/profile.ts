@@ -12,6 +12,9 @@ export const PROFILE_FILE = join(REPO_ROOT, "data", "desktop-profile.json");
 const DATA_DIR = /^data\/[\w .\/-]+$/;
 // Va a una URL de búsqueda: letras (con acentos), números y espacios.
 const TOPIC = /^[\p{L}\p{N} ]{1,40}$/u;
+// Variantes de música: texto que se muestra y objetivo que interpreta Jev.
+const INTENT_LABEL = /^[\p{L}\p{N} ,.¿?¡!-]{1,30}$/u;
+const INTENT_GOAL = /^[\p{L}\p{N} ,.¿?¡!-]{1,120}$/u;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -25,6 +28,19 @@ function bool(v: unknown, fallback: boolean, field: string, warn: (m: string) =>
   if (typeof v === "boolean") return v;
   if (v !== undefined) warn(`${field}: tiene que ser true o false (se usa ${fallback})`);
   return fallback;
+}
+
+function parseIntents(v: unknown, fallback: DesktopProfile["music"]["intents"], warn: (m: string) => void): DesktopProfile["music"]["intents"] {
+  if (v === undefined) return fallback;
+  const ok =
+    Array.isArray(v) &&
+    v.length <= 4 &&
+    v.every((i) => isObj(i) && typeof i.label === "string" && INTENT_LABEL.test(i.label.trim()) && typeof i.goal === "string" && INTENT_GOAL.test(i.goal.trim()));
+  if (!ok) {
+    warn("music.intents: hasta 4 { label (≤ 30), goal (≤ 120) } con letras, números y puntuación simple (se usan las de demostración)");
+    return fallback;
+  }
+  return (v as { label: string; goal: string }[]).map((i) => ({ label: i.label.trim(), goal: i.goal.trim() }));
 }
 
 /** Valida un perfil crudo. Pura: devuelve el perfil efectivo y los avisos. */
@@ -54,7 +70,7 @@ export function parseDesktopProfile(raw: unknown): { profile: DesktopProfile; wa
         enabled: bool(photos.enabled, d.photos.enabled, "photos.enabled", warn),
         root: dataDir(photos.root, d.photos.root, "photos.root", warn),
       },
-      music: { root: dataDir(music.root, d.music.root, "music.root", warn), playlist },
+      music: { root: dataDir(music.root, d.music.root, "music.root", warn), playlist, intents: parseIntents(music.intents, d.music.intents, warn) },
       news: { topic },
       launchers: {
         whatsapp: bool(launchers.whatsapp, d.launchers.whatsapp, "launchers.whatsapp", warn),

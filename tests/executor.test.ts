@@ -535,7 +535,7 @@ function require_json(file: string): string {
 
 test("música: reproduce la playlist del perfil, comprueba que suena y vuelve al comunicador", async () => {
   const { executor, adapter } = setupWith(new ScriptedProvider(), { countdownStepMs: 0 });
-  executor.start(task("music"));
+  executor.start({ ...task("music"), goal: "Escuchar música" });
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.deepEqual(adapter.played, ["lista.m3u"]);
@@ -552,7 +552,7 @@ test("música: abrir el reproductor no es reproducir; si no suena, verified fals
     }
   }
   const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyTimeoutMs: 30 }, new Silent("win32"));
-  executor.start(task("music"));
+  executor.start({ ...task("music"), goal: "Escuchar música" });
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(events.at(-1)?.result?.verified, false);
@@ -601,7 +601,7 @@ test("música: si ya sonaba otra cosa (un video), no cuenta como éxito", async 
     }
   }
   const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyTimeoutMs: 30 }, new OtherPlaying("win32"));
-  executor.start(task("music"));
+  executor.start({ ...task("music"), goal: "Escuchar música" });
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(events.at(-1)?.result?.verified, false);
@@ -625,9 +625,118 @@ test("música: un MP3 con etiqueta (título distinto del archivo) que empieza a 
     }
   }
   const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyTimeoutMs: 30 }, new Tagged("win32"));
-  executor.start(task("music"));
+  executor.start({ ...task("music"), goal: "Escuchar música" });
   const events = collect(executor, "t1");
   await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
   assert.equal(events.at(-1)?.result?.verified, true);
   assert.match(events.at(-1)?.result?.detail ?? "", /Canción con etiqueta/);
+});
+
+// ---------- Selección semántica de música con Jev ----------
+
+import { mergeTrackInfo } from "../src/modules/desktop-execution/media-library.ts";
+
+const musicGoal = (goal: string) => ({ ...task("music"), goal });
+const answer = (id: string, confidence: number, probabilities: Record<string, number> = {}) => () =>
+  Promise.resolve({ answer: id, confidence, probabilities });
+
+test("música (Jev): 'algo tranquilo' → Jev elige entre las pistas reales y suena ESA", async () => {
+  let criteria: Record<string, string> = {};
+  const provider = new ScriptedProvider();
+  provider.choose = ((_s: unknown, _q: string, c: Record<string, string>) => {
+    criteria = c;
+    return answer("01-melodia-tranquila.wav", 0.88, { "01-melodia-tranquila.wav": 0.88, "03-paseo-lento.wav": 0.08, "02-ritmo-alegre.wav": 0.04 })();
+  }) as typeof provider.choose;
+  const { executor, adapter } = setupWith(provider, { countdownStepMs: 0 });
+  executor.start(musicGoal("Quiero escuchar algo tranquilo"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(Object.keys(criteria), ["01-melodia-tranquila.wav", "02-ritmo-alegre.wav", "03-paseo-lento.wav"]);
+  assert.match(criteria["02-ritmo-alegre.wav"] ?? "", /energ/);
+  assert.deepEqual(adapter.played, ["01-melodia-tranquila.wav"]);
+  assert.ok(events.some((e) => e.decision?.answer === "Melodía tranquila" && e.decision.provider === "jev"));
+  assert.equal(events.at(-1)?.result?.verified, true);
+  assert.match(events.at(-1)?.result?.detail ?? "", /elegida por Jev: Melodía tranquila/);
+});
+
+test("música (Jev): si duda entre dos, no elige al azar: suena la lista completa y lo dice", async () => {
+  const choose = answer("01-melodia-tranquila.wav", 0.48, { "01-melodia-tranquila.wav": 0.48, "03-paseo-lento.wav": 0.44 });
+  const { executor, adapter } = setupWith(new ScriptedProvider({ choose }), { countdownStepMs: 0 });
+  executor.start(musicGoal("Quiero algo para un momento tranquilo"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.played, ["lista.m3u"]);
+  assert.ok(events.some((e) => e.message.includes("no distinguió") && e.message.includes("Paseo lento")));
+});
+
+test("música (Jev): si Jev no responde, solo la acción confirmada (lista completa), avisado", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider({ choose: () => Promise.reject(new Error("HTTP 503")) }), { countdownStepMs: 0 });
+  executor.start(musicGoal("Prefiero música más energética"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.played, ["lista.m3u"]);
+  assert.ok(events.some((e) => e.message.includes("Jev no respondió")));
+  assert.ok(!events.some((e) => e.decision?.question.includes("música")));
+});
+
+test("música (Jev): un archivo inventado por el modelo nunca se ejecuta", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider({ choose: answer("..\\..\\virus.bat", 0.99) }), { countdownStepMs: 0 });
+  executor.start(musicGoal("algo tranquilo"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "NOT_ALLOWED");
+  assert.equal(adapter.played.length, 0);
+});
+
+test("música (Jev): la denegación de seguridad se respeta aunque Jev haya elegido", async () => {
+  const provider = new ScriptedProvider({ choose: answer("02-ritmo-alegre.wav", 0.9, { "02-ritmo-alegre.wav": 0.9 }), yesNo: () => Promise.resolve(0.1) });
+  const { executor, adapter } = setupWith(provider, { countdownStepMs: 0 });
+  executor.start(musicGoal("Prefiero música más energética"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "FAILED");
+  assert.equal(events.at(-1)?.error?.code, "UNSAFE");
+  assert.equal(adapter.played.length, 0);
+});
+
+test("música: el objetivo genérico de la acción no consulta a Jev (regla: suena la lista)", async () => {
+  const { executor, adapter } = setupWith(new ScriptedProvider({ choose: () => Promise.reject(new Error("no debería llamarse")) }), { countdownStepMs: 0 });
+  executor.start(musicGoal("Escuchar música"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.played, ["lista.m3u"]);
+  assert.ok(!events.some((e) => e.message.includes("Jev")));
+});
+
+test("pistas: los candidatos son los archivos reales; la descripción no inventa pistas", () => {
+  const tracks = mergeTrackInfo(["b-otra.mp3", "01-melodia-tranquila.wav", "notas.txt", "x.bat", "lista.m3u"], {
+    tracks: [{ file: "01-melodia-tranquila.wav", title: "Melodía tranquila", description: "suave" }, { file: "no-existe.wav", title: "Fantasma" }],
+  });
+  assert.deepEqual(tracks.map((t) => [t.id, t.title, t.description]), [
+    ["01-melodia-tranquila.wav", "Melodía tranquila", "suave"],
+    ["b-otra.mp3", "b otra", "b otra"],
+  ]);
+});
+
+test("pistas: las de demo del repo tienen título y descripción", async () => {
+  const tracks = await new DryRunDesktopAdapter("win32").listTrackInfo("data/demo-musica");
+  assert.equal(tracks.length, 3);
+  assert.ok(tracks.every((t) => t.description.length > 20));
+});
+
+test("música (Jev): empate en las probabilidades aunque la confianza sea alta → lista completa", async () => {
+  const choose = answer("01-melodia-tranquila.wav", 0.9, { "01-melodia-tranquila.wav": 0.34, "02-ritmo-alegre.wav": 0.33, "03-paseo-lento.wav": 0.33 });
+  const { executor, adapter } = setupWith(new ScriptedProvider({ choose }), { countdownStepMs: 0 });
+  executor.start(musicGoal("ponete algo"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.deepEqual(adapter.played, ["lista.m3u"]);
+});
+
+test("música: con el mock, el resultado no dice 'Jev' (no se le atribuye lo simulado)", async () => {
+  const { executor } = setupWith(new MockDecisionProvider(), { countdownStepMs: 0 });
+  executor.start(musicGoal("Quiero escuchar algo tranquilo"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.match(events.at(-1)?.result?.detail ?? "", /elegida por el mock: Melodía tranquila/);
+  assert.ok(events.every((e) => !/Jev (eligió|no )/.test(e.message)));
 });
