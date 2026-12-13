@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Runtime } from "../modules/core/runtime.ts";
 import { visibleOptions, type AppMode } from "../modules/core/index.ts";
 import { HELP_CALL_TEXT } from "../modules/core/state-machine.ts";
+import { gestureHint } from "./gesture-hints.ts";
 import { config } from "../config/index.ts";
 import { useCoreState } from "./useCoreState.ts";
 import { OptionCards } from "./OptionCards.tsx";
@@ -243,6 +244,8 @@ export function App({ runtime }: { runtime: Runtime }) {
           </section>
         )}
       </main>
+
+      {config.soloDialog && <p className="gesture-line">{gestureHint(s.phase, { blinkPause: config.blinkPause })}</p>}
 
       {harness && <HarnessPanel runtime={runtime} state={s} onClose={() => setHarness(false)} />}
       {splash && <SplashScreen gestures={runtime.gestures} onDismiss={closeSplash} />}
