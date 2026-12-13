@@ -64,7 +64,7 @@ stateDiagram-v2
   Speaking --> Completed: terminó la voz
   Speaking --> Cancelled: ↑
   Executing --> Completed: SUCCEEDED
-  Executing --> Cancelled: ↑ → CANCELLED
+  Executing --> Cancelled: ↑ (en el acto; avisa CANCEL_TASK)
   Executing --> Error: FAILED
   Completed --> Listening
   Cancelled --> Listening

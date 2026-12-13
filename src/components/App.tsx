@@ -9,6 +9,10 @@ import { QuickHelpBar } from "./QuickHelpBar.tsx";
 import { ExecutionPanel } from "./ExecutionPanel.tsx";
 import { HarnessPanel } from "./HarnessPanel.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
+import { DEMO } from "./demo-mode.ts";
+import { MetricsBadge } from "./MetricsBadge.tsx";
+// TODO Integrante 1 (feat/eye-tracking): descomentar cuando exista CalibrationScreen.tsx.
+// import { CalibrationScreen } from "./CalibrationScreen.tsx";
 
 const PHASE_LABEL: Record<string, string> = {
   Listening: "Escuchando",
@@ -31,7 +35,8 @@ const MENU_TITLE: Record<string, string> = {
 
 export function App({ runtime }: { runtime: Runtime }) {
   const s = useCoreState(runtime.orch);
-  const [harness, setHarness] = useState(config.showHarness);
+  // En modo demo (?demo) el panel arranca oculto; H sigue andando como salida de emergencia del equipo.
+  const [harness, setHarness] = useState(config.showHarness && !DEMO);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -47,7 +52,9 @@ export function App({ runtime }: { runtime: Runtime }) {
   const spoken = s.confirmed?.option.kind === "SPEAK" ? s.confirmed.option.payload.text : "";
 
   return (
-    <div className={`app phase-${s.phase} ${harness ? "with-harness" : ""}`}>
+    <div className={`app phase-${s.phase} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
+      {/* Calibración (Integrante 1): capa a pantalla completa encima de todo, antes de <main>.
+          <CalibrationScreen />  (props según lo que defina feat/eye-tracking) */}
       <main className="stage">
         <header className="topbar">
           <span className={`pill pill-${s.phase}`}>{PHASE_LABEL[s.phase]}</span>
@@ -107,6 +114,8 @@ export function App({ runtime }: { runtime: Runtime }) {
         <QuickHelpBar onPick={(id) => runtime.orch.dispatch({ type: "PICK", optionId: id, by: "CLICK" })} />
       </main>
 
+      {/* Métricas: en modo demo, o cuando el panel (que ya las muestra) está oculto. */}
+      {(DEMO || !harness) && <MetricsBadge metrics={runtime.orch.metrics} />}
       {harness && <HarnessPanel runtime={runtime} state={s} onClose={() => setHarness(false)} />}
     </div>
   );
