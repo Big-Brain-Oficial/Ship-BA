@@ -11,8 +11,12 @@ import { HarnessPanel } from "./HarnessPanel.tsx";
 import { CameraPreview } from "./CameraPreview.tsx";
 import { DEMO } from "./demo-mode.ts";
 import { MetricsBadge } from "./MetricsBadge.tsx";
-// TODO Integrante 1 (feat/eye-tracking): descomentar cuando exista CalibrationScreen.tsx.
-// import { CalibrationScreen } from "./CalibrationScreen.tsx";
+import { CalibrationScreen } from "./CalibrationScreen.tsx";
+import type { MediaPipeGestureSource } from "../modules/eye-tracking/mediapipe-source.ts";
+import type { Thresholds } from "../modules/eye-tracking/index.ts";
+
+/** Lo que calibra la pantalla: solo la cámara da señales por cuadro (el teclado no). */
+type CalibratableSource = Pick<MediaPipeGestureSource, "onFeatures"> & { setThresholds?: (t: Thresholds) => void };
 
 const PHASE_LABEL: Record<string, string> = {
   Listening: "Escuchando",
@@ -38,14 +42,28 @@ export function App({ runtime }: { runtime: Runtime }) {
   // En modo demo (?demo) el panel arranca oculto; H sigue andando como salida de emergencia del equipo.
   const [harness, setHarness] = useState(config.showHarness && !DEMO);
 
+  const [calibrating, setCalibrating] = useState(false);
+  const calibratable = "onFeatures" in runtime.gestures ? (runtime.gestures as unknown as CalibratableSource) : null;
+
+  useEffect(() => {
+    runtime.orch.ignoreGestures = calibrating;
+    return () => {
+      runtime.orch.ignoreGestures = false;
+    };
+  }, [runtime, calibrating]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.target as HTMLElement).tagName === "INPUT") return;
       if (e.key === "h" || e.key === "H") setHarness((v) => !v);
+      if ((e.key === "c" || e.key === "C") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (calibratable) setCalibrating(true);
+        else console.warn("[calibración] hace falta la cámara: VITE_GESTURE_SOURCE=mediapipe");
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [calibratable]);
 
   const opts = visibleOptions(s, config.pageSize);
   const pages = Math.ceil(s.options.length / config.pageSize);
@@ -53,8 +71,18 @@ export function App({ runtime }: { runtime: Runtime }) {
 
   return (
     <div className={`app phase-${s.phase} ${harness ? "with-harness" : ""} ${DEMO ? "demo" : ""}`}>
-      {/* Calibración (Integrante 1): capa a pantalla completa encima de todo, antes de <main>.
-          <CalibrationScreen />  (props según lo que defina feat/eye-tracking) */}
+      {/* Calibración (tecla C): capa a pantalla completa encima de todo. */}
+      {calibrating && calibratable && (
+        <CalibrationScreen
+          source={calibratable}
+          onDone={(t) => {
+            // Sin setThresholds en la fuente, los umbrales guardados se toman al recargar.
+            calibratable.setThresholds?.(t);
+            setCalibrating(false);
+          }}
+          onCancel={() => setCalibrating(false)}
+        />
+      )}
       <main className="stage">
         <header className="topbar">
           <span className={`pill pill-${s.phase}`}>{PHASE_LABEL[s.phase]}</span>

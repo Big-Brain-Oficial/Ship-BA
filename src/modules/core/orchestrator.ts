@@ -49,6 +49,8 @@ export class Orchestrator {
   state: CoreState = initialState();
   readonly log: LogEntry[] = [];
   readonly metrics: Metrics = { lastSuggestMs: null, lastSpeakMs: null, lastWpm: null };
+  /** Mientras la persona calibra, sus miradas no son órdenes: se descartan los gestos. */
+  ignoreGestures = false;
   private listeners = new Set<(s: CoreState) => void>();
   private unsubs: (() => void)[] = [];
   private resetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -94,6 +96,7 @@ export class Orchestrator {
   }
 
   dispatch(ev: CoreEvent): void {
+    if (this.ignoreGestures && ev.type === "GESTURE") return;
     if (ev.type === "TRANSCRIPT" && ev.final) this.questionAt = this.now();
     const { state, effects } = reduce(this.state, ev, this.ctx);
     const changed = state.phase !== this.state.phase;

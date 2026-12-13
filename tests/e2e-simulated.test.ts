@@ -83,3 +83,20 @@ test("Módulo 2: si se pierde la cara se pausa, y ↑ cancela", async () => {
   assert.equal(adapter.opened.length, 0);
   orch.stop();
 });
+
+test("calibrando: los gestos se descartan y después vuelven a andar", async () => {
+  const { orch, gestures, tts } = build();
+  await orch.start();
+  orch.ignoreGestures = true;
+  gestures.gesture("UP");
+  gestures.gesture("BLINK_LONG");
+  assert.equal(orch.state.phase, "Listening");
+  gestures.face(false); // la pérdida de cara sí se sigue registrando
+  assert.equal(orch.state.faceLost, true);
+  gestures.face(true);
+  orch.ignoreGestures = false;
+  gestures.gesture("UP");
+  assert.equal(orch.state.phase, "Selecting");
+  assert.equal(tts.spoken.length, 0);
+  orch.stop();
+});
