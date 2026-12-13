@@ -286,6 +286,10 @@ export class TaskExecutor {
   /** Verifica el resultado observable: ventana nueva (URLs, carpetas) o proceso abierto (apps). */
   private async verify(rec: TaskRecord, action: DesktopAction, plan: OpenPlan, before: string[]): Promise<StepResult> {
     const d = this.deps;
+    if (plan.verifyWord && !d.adapter.canReadWindows) {
+      // Sin títulos de ventanas en este sistema: se mantiene el comportamiento previo, sin esperar.
+      return { verified: true, detail: "Sin verificación de ventana en este sistema" };
+    }
     if (plan.verifyWord) {
       const word = plan.verifyWord;
       const initial = countMatches(before, word);

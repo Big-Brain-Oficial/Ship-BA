@@ -19,6 +19,8 @@ export const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url))
 export interface DesktopAdapter {
   readonly platform: NodeJS.Platform;
   readonly dryRun: boolean;
+  /** Si este sistema permite leer títulos de ventanas (hoy solo Windows). Si no, no se espera por ellos. */
+  readonly canReadWindows: boolean;
   open(op: DesktopOperation): Promise<void>;
   /** Nombres de procesos/apps visibles. [] si no se puede saber. */
   runningApps(): Promise<string[]>;
@@ -175,6 +177,9 @@ function spawnUntilExit(cmd: CommandSpec, timeoutMs: number): Promise<void> {
 
 export class NodeDesktopAdapter implements DesktopAdapter {
   readonly dryRun = false;
+  get canReadWindows(): boolean {
+    return this.platform === "win32";
+  }
   constructor(
     readonly platform: NodeJS.Platform = process.platform,
     private opts: OpenOptions = {},
@@ -231,6 +236,7 @@ export class NodeDesktopAdapter implements DesktopAdapter {
 /** DESKTOP_DRY_RUN=true: registra lo que haría. Para tests y para probar sin abrir nada. */
 export class DryRunDesktopAdapter implements DesktopAdapter {
   readonly dryRun = true;
+  readonly canReadWindows: boolean = true;
   readonly opened: DesktopOperation[] = [];
   readonly openedFolders: string[] = [];
   constructor(

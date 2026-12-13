@@ -381,7 +381,8 @@ test("resolveInside: solo deja rutas dentro de la carpeta permitida", () => {
   assert.throws(() => resolveInside(base, "data/demo-fotos", "a/b"), /no permitido/);
   assert.throws(() => resolveInside(base, "data/demo-fotos", "..\\x"), /no permitido/);
   assert.throws(() => resolveInside(base, "../afuera"), /fuera/);
-  assert.throws(() => resolveInside(base, "C:/Windows"), /relativa|fuera/);
+  assert.throws(() => resolveInside(base, "/etc"), /relativa|fuera/);
+  if (process.platform === "win32") assert.throws(() => resolveInside(base, "C:/Windows"), /relativa|fuera/);
 });
 
 test("win32: abrir carpeta pasa la ruta por variable de entorno", () => {
@@ -395,4 +396,17 @@ test("win32: abrir carpeta pasa la ruta por variable de entorno", () => {
 test("el repo trae los álbumes de demo que usa el catálogo", async () => {
   const folders = await new DryRunDesktopAdapter("win32").listFolders("data/demo-fotos");
   assert.ok(folders.includes("mar-del-plata-2024") && folders.includes("bariloche-2023"));
+});
+
+test("sin lectura de ventanas (macOS/Linux) la URL no espera: termina como antes", async () => {
+  class NoWindows extends DryRunDesktopAdapter {
+    override readonly canReadWindows = false;
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { verifyTimeoutMs: 5_000 }, new NoWindows("darwin"));
+  const t0 = Date.now();
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.ok(Date.now() - t0 < 1_000, "no espera el timeout de verificación");
+  assert.equal(events.at(-1)?.result?.verified, true);
 });
