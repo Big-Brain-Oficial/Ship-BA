@@ -675,3 +675,40 @@ test("música: reconoce las pistas de la carpeta del perfil por su nombre", asyn
   const tracks = await new DryRunDesktopAdapter("win32").listTracks("data/demo-musica");
   assert.ok(tracks.includes("01-melodia-tranquila") && tracks.length === 3);
 });
+
+test("música: un MP3 con etiqueta (título distinto del archivo) que empieza a sonar sí cuenta", async () => {
+  class Tagged extends DryRunDesktopAdapter {
+    private started = false;
+    override async playMedia(root: string, file: string) {
+      await super.playMedia(root, file);
+      this.started = true;
+    }
+    override async mediaState() {
+      return this.started ? { status: "Playing", title: "Canción con etiqueta" } : null;
+    }
+  }
+  const { executor } = setupWith(new ScriptedProvider(), { countdownStepMs: 0, verifyTimeoutMs: 30 }, new Tagged("win32"));
+  executor.start(task("music"));
+  const events = collect(executor, "t1");
+  await waitFor(() => events.at(-1)?.status === "SUCCEEDED");
+  assert.equal(events.at(-1)?.result?.verified, true);
+  assert.match(events.at(-1)?.result?.detail ?? "", /Canción con etiqueta/);
+});
+
+test("fotos: carpetas con acentos, ñ y paréntesis se listan y se abren; '..' sigue rechazado", async () => {
+  const base = mkdtempSync(join(tmpdir(), "acentos-"));
+  mkdirSync(join(base, "data", "fotos", "Año nuevo (copia)"), { recursive: true });
+  writeFileSync(join(base, "data", "fotos", "Año nuevo (copia)", "foto ñandú.jpg"), "x");
+  const albums = await listAlbums(base, "data/fotos");
+  assert.deepEqual(albums.map((a) => [a.id, a.photoCount]), [["Año nuevo (copia)", 1]]);
+  const photos = await listPhotos(base, "data/fotos", "Año nuevo (copia)");
+  assert.equal(photos[0]?.id, "foto ñandú.jpg");
+  const adapter = new DryRunDesktopAdapter("win32", { filesRoot: base });
+  assert.deepEqual(await adapter.listFolders("data/fotos"), ["Año nuevo (copia)"]);
+  await assert.rejects(() => adapter.openFolder("data/fotos", ".."), /no permitido/);
+});
+
+test("fotos: sin modo en el perfil abre en el Explorador (el visor de la UI todavía no existe)", () => {
+  const { profile } = parseDesktopProfile({ photos: { enabled: true } });
+  assert.equal(profile.photos.mode, "explorer");
+});

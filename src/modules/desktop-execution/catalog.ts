@@ -54,7 +54,7 @@ export interface DesktopProfile {
 }
 
 export const DEFAULT_PROFILE: DesktopProfile = {
-  photos: { enabled: PHOTOS_ENABLED, root: "data/demo-fotos", mode: "viewer" },
+  photos: { enabled: PHOTOS_ENABLED, root: "data/demo-fotos", mode: "explorer" },
   music: { root: "data/demo-musica", playlist: "lista.m3u" },
   news: { topic: "noticias de hoy" },
   launchers: { whatsapp: true, youtube: true, notes: true, calculator: true },

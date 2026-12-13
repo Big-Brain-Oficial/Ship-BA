@@ -99,7 +99,8 @@ export interface OpenOptions {
   filesRoot?: string;
 }
 
-const SAFE_NAME = /^[\w .-]+$/;
+/** Nombres de carpeta/archivo permitidos: letras (con acentos y ñ), números, espacio, . _ - ( ). Sin barras. */
+export const SAFE_NAME = /^[\p{L}\p{M}\p{N} ._()-]+$/u;
 
 /**
  * Resuelve `root` (y opcionalmente `name`) dentro de `base`. Rechaza rutas absolutas, "..",

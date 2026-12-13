@@ -4,7 +4,7 @@
 
 import { readdir } from "node:fs/promises";
 import { extname } from "node:path";
-import { resolveInside } from "./adapters/desktop-adapter.ts";
+import { resolveInside, SAFE_NAME } from "./adapters/desktop-adapter.ts";
 
 export interface AlbumInfo {
   id: string;
@@ -24,7 +24,8 @@ export interface PhotoInfo {
 
 export class NotFound extends Error {}
 
-const SAFE = /^[\w .-]+$/;
+// Misma regla que el ejecutor: lo que Jev puede elegir es lo mismo que el visor puede mostrar.
+const SAFE = SAFE_NAME;
 const TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
